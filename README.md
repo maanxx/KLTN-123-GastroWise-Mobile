@@ -20,8 +20,15 @@ npm ci
 npx --yes expo-doctor
 npm run type-check
 npm test
-npx expo export --platform web
+npx expo export --platform ios --output-dir .temp/ios-export && rm -rf .temp/ios-export
+npx expo export --platform android --output-dir .temp/android-export && rm -rf .temp/android-export
 ```
+
+## Manual Simulator / Device Walkthrough
+
+Automated CI covers TypeScript compilation, API/storage contract tests, Metro native iOS/Android bundle exports, and Gateway HTTP E2E integration (`scripts/e2e.sh`). Interactive UI flows require an iOS Simulator, Android Emulator, or physical device session following the step-by-step smoke checklist:
+
+- [Mobile Manual Simulator & Device Smoke Checklist](./docs/MOBILE_MANUAL_SMOKE_CHECKLIST.md) (Login/Logout, Discovery, Restaurant Details, AI Chat, Itinerary Generation, Itinerary Route Display)
 
 ## Rollback Instructions
 
