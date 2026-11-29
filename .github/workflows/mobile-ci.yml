@@ -1,0 +1,75 @@
+name: Mobile Quality CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+      - develop
+      - 'feat/**'
+      - 'feature/**'
+      - 'fix/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  mobile-quality:
+    name: Typecheck, Contract Tests & iOS Bundle Export (Expo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      EXPO_PUBLIC_API_URL: http://127.0.0.1:8080/api/v1
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies (deterministic npm ci)
+        run: npm ci --no-audit --no-fund
+
+      - name: Run TypeScript type-check
+        run: npm run type-check
+
+      - name: Run Mobile gateway, storage, and auth contract tests
+        run: npm test
+
+      - name: Verify Metro iOS bundle export
+        run: |
+          npx expo export --platform ios --output-dir .temp/ios-export
+          rm -rf .temp/ios-export
+
+      - name: Advisory Expo Doctor diagnostics
+        id: expo_doctor
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npx --yes expo-doctor | tee /tmp/expo-doctor.txt
+        shell: bash
+
+      - name: Publish Expo Doctor advisory summary
+        if: always()
+        run: |
+          {
+            echo "### Mobile CI — Expo Doctor Advisory Summary"
+            echo "- Outcome: \`${{ steps.expo_doctor.outcome }}\` (tracks SDK 57 minor/patch version alignment separately from blocking bundle/typecheck/contract checks)"
+            echo '```text'
+            tail -n 30 /tmp/expo-doctor.txt 2>/dev/null || echo "No Expo Doctor output recorded."
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
