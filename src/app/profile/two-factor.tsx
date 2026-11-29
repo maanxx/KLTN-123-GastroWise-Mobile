@@ -47,10 +47,16 @@ export default function TwoFactorScreen() {
     try {
       setIsLoading(true);
       const res: any = await apiClient.post('/auth/2fa/enable', {
-        totpCode: totpCode.trim(),
+        code: totpCode.trim(),
       });
       setIsLoading(false);
       setIs2FAEnabled(true);
+      if (user) {
+        const token = useAuthStore.getState().token;
+        if (token) {
+          await useAuthStore.getState().setAuth({ ...user, twoFactorEnabled: true }, token);
+        }
+      }
       Alert.alert('Thành Công', res?.message || 'Đã kích hoạt Bảo mật 2FA thành công!');
     } catch (err: any) {
       setIsLoading(false);

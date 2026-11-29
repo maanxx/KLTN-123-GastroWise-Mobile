@@ -7,15 +7,12 @@
     "scheme": "gastrowise",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gastrowise.mobile"
     },
     "android": {
+      "package": "com.gastrowise.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE"
       }

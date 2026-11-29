@@ -1,6 +1,7 @@
 // src/lib/analytics/tracker.ts
 import { apiClient } from '../api/client';
-import * as SecureStore from 'expo-secure-store';
+import { STORAGE_KEYS } from '../../constants';
+import { getStorageItem, setStorageItem } from '../storage/authStorage';
 
 interface InteractionEvent {
   eventType: 'view' | 'click' | 'search' | 'favorite' | 'unfavorite' | 'itinerary_add' | 'itinerary_complete' | 'review_submit' | 'share';
@@ -18,7 +19,7 @@ class AnalyticsTracker {
 
   constructor() {
     this.initSession();
-    // Khởi tạo interval tự động flush sự kiện mỗi 8 giây
+    // Khởi tạo interval tự động flush sự kiện mỗi 8 giây (chỉ gửi khi đã đăng nhập)
     this.flushTimer = setInterval(() => {
       this.flush();
     }, 8000);
@@ -26,10 +27,10 @@ class AnalyticsTracker {
 
   private async initSession() {
     try {
-      let sid = await SecureStore.getItemAsync('gastrowise_guest_session_id');
+      let sid = await getStorageItem('gastrowise_guest_session_id');
       if (!sid) {
         sid = 'sess_' + Math.random().toString(36).substring(2, 12) + '_' + Date.now();
-        await SecureStore.setItemAsync('gastrowise_guest_session_id', sid);
+        await setStorageItem('gastrowise_guest_session_id', sid);
       }
       this.sessionId = sid;
     } catch {
@@ -101,6 +102,15 @@ class AnalyticsTracker {
    */
   public async flush() {
     if (this.queue.length === 0) return;
+
+    const token = await getStorageItem(STORAGE_KEYS.ACCESS_TOKEN).catch(() => null);
+    if (!token) {
+      // Backend /interactions/batch requires JWT auth; keep bounded buffer until authenticated
+      if (this.queue.length > 30) {
+        this.queue = this.queue.slice(-30);
+      }
+      return;
+    }
 
     const eventsToSend = [...this.queue];
     this.queue = [];

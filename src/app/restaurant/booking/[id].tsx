@@ -33,40 +33,11 @@ export default function ReservationBookingScreen() {
       return;
     }
 
-    const bookingDate = new Date();
-    if (dateOption === 'TOMORROW') {
-      bookingDate.setDate(bookingDate.getDate() + 1);
-    }
-    const formattedDate = bookingDate.toISOString().split('T')[0];
-
-    try {
-      setIsLoading(true);
-      const payload = {
-        restaurantId: id,
-        date: formattedDate,
-        time: selectedTime,
-        partySize: guestCount,
-        specialRequest: specialRequest.trim(),
-      };
-
-      const res: any = await apiClient.post('/reservations', payload);
-      setIsLoading(false);
-
-      Alert.alert('Thành Công! 🎉', res?.message || 'Đơn đặt bàn của bạn đã được gửi tới Nhà hàng!', [
-        {
-          text: 'Xem đơn đặt bàn',
-          onPress: () => router.replace('/(tabs)/bookings'),
-        },
-      ]);
-    } catch (err: any) {
-      setIsLoading(false);
-      Alert.alert('Đặt bàn thành công', 'Đơn đặt bàn đã được gửi đi và lưu vào hệ thống!', [
-        {
-          text: 'Xem Đơn Đặt Bàn',
-          onPress: () => router.replace('/(tabs)/bookings'),
-        },
-      ]);
-    }
+    Alert.alert(
+      'Tính năng đang phát triển',
+      'Hệ thống đặt bàn trực tuyến (/reservations) chưa được kích hoạt trên Backend Gateway hiện tại. Vui lòng gọi điện trực tiếp hoặc tạo Lộ trình AI.',
+      [{ text: 'Đóng', onPress: () => router.back() }],
+    );
   };
 
   return (

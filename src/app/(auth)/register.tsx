@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { User, Phone, Mail, Lock, Eye, EyeOff, ArrowLeft, ArrowRight } from 'lucide-react-native';
-import { useAuthStore } from '../../store/authStore';
+import { useAuthStore, deriveUsernameFromInput } from '../../store/authStore';
 import { COLORS } from '../../constants';
 
 export default function RegisterScreen() {
@@ -38,14 +38,15 @@ export default function RegisterScreen() {
     }
 
     try {
+      const username = deriveUsernameFromInput(email.trim(), name.trim());
       await register({
+        username,
         name: name.trim(),
-        phone: phone.trim(),
         email: email.trim(),
         password: password.trim(),
       });
-      Alert.alert('Thành công', 'Đăng ký tài khoản thành công! Vui lòng đăng nhập.', [
-        { text: 'Đăng nhập ngay', onPress: () => router.replace('/(auth)/login') },
+      Alert.alert('Thành công', 'Đăng ký tài khoản thành công!', [
+        { text: 'Bắt đầu khám phá', onPress: () => router.replace('/(tabs)') },
       ]);
     } catch (err: any) {
       Alert.alert('Đăng ký thất bại', err?.message || 'Có lỗi xảy ra khi tạo tài khoản!');

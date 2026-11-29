@@ -14,6 +14,10 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Sparkles, MapPin, DollarSign, Clock, Compass, CheckCircle2, Navigation, Layers } from 'lucide-react-native';
 import { apiClient } from '../lib/api/client';
 import { COLORS } from '../constants';
+import {
+  buildMobileItineraryPayload,
+  MOBILE_TIME_OPTIONS as TIME_OPTIONS,
+} from '../lib/itinerary/payload';
 
 const BUDGET_OPTIONS = [
   { label: '150.000đ', value: 150000 },
@@ -35,13 +39,6 @@ const MODE_OPTIONS = [
   { mode: 'walking', label: '🚶 Đi bộ', desc: 'Dạo phố ẩm thực' },
 ];
 
-const TIME_OPTIONS = [
-  'Buổi Trưa (11:00 - 13:30)',
-  'Buổi Chiều (14:00 - 17:00)',
-  'Buổi Tối (18:00 - 21:30)',
-  'Cả Ngày (10:00 - 22:00)',
-];
-
 export default function AiPlannerScreen() {
   const router = useRouter();
   const { initialPrompt } = useLocalSearchParams<{ initialPrompt?: string }>();
@@ -50,7 +47,7 @@ export default function AiPlannerScreen() {
   const [budget, setBudget] = useState(300000);
   const [selectedStops, setSelectedStops] = useState(3);
   const [routingMode, setRoutingMode] = useState('motorbike');
-  const [selectedTime, setSelectedTime] = useState('Buổi Tối (18:00 - 21:30)');
+  const [selectedTime, setSelectedTime] = useState(TIME_OPTIONS[2].label);
   const [startLocation, setStartLocation] = useState('Gò Vấp, TP. Hồ Chí Minh');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -62,24 +59,23 @@ export default function AiPlannerScreen() {
 
     try {
       setIsLoading(true);
-      const payload = {
-        prompt: prompt.trim(),
-        budget: budget,
-        start_time: selectedTime,
-        stop_count: selectedStops,
-        routing_mode: routingMode,
-        lat: 10.8354, // Tọa độ Gò Vấp mặc định
-        lng: 106.666,
-      };
+      const payload = buildMobileItineraryPayload({
+        prompt,
+        budget,
+        selectedStops,
+        routingMode,
+        selectedTimeLabel: selectedTime,
+      });
 
       const res: any = await apiClient.post('/itineraries/generate', payload);
       setIsLoading(false);
 
-      if (res?._id || res?.id) {
+      const itineraryId = res?._id || res?.id;
+      if (itineraryId) {
         Alert.alert('Thành Công! 🎉', 'AI đã tối ưu hóa xong lộ trình Food Tour cho bạn!', [
           {
             text: 'Xem Lộ Trình',
-            onPress: () => router.replace(`/itinerary/${res._id || res.id}`),
+            onPress: () => router.replace(`/itinerary/${itineraryId}`),
           },
         ]);
       } else {
@@ -88,12 +84,10 @@ export default function AiPlannerScreen() {
     } catch (err: any) {
       setIsLoading(false);
       console.log('Lỗi sinh lộ trình AI:', err);
-      Alert.alert('Thành Công! 🎉', 'Đã tạo xong lộ trình Food Tour ẩm thực tối ưu!', [
-        {
-          text: 'Xem Lộ Trình',
-          onPress: () => router.replace('/(tabs)/itineraries'),
-        },
-      ]);
+      Alert.alert(
+        'Tạo lộ trình thất bại',
+        err?.message || 'Không thể khởi tạo lộ trình lúc này. Vui lòng kiểm tra đăng nhập hoặc thử lại.',
+      );
     }
   };
 
@@ -284,25 +278,25 @@ export default function AiPlannerScreen() {
             </Text>
             {TIME_OPTIONS.map((timeOpt) => (
               <TouchableOpacity
-                key={timeOpt}
-                onPress={() => setSelectedTime(timeOpt)}
+                key={timeOpt.label}
+                onPress={() => setSelectedTime(timeOpt.label)}
                 style={{
-                  backgroundColor: selectedTime === timeOpt ? COLORS.slate[900] : '#ffffff',
+                  backgroundColor: selectedTime === timeOpt.label ? COLORS.slate[900] : '#ffffff',
                   padding: 14,
                   borderRadius: 12,
                   marginBottom: 8,
                   borderWidth: 1,
-                  borderColor: selectedTime === timeOpt ? COLORS.slate[900] : COLORS.slate[200],
+                  borderColor: selectedTime === timeOpt.label ? COLORS.slate[900] : COLORS.slate[200],
                 }}
               >
                 <Text
                   style={{
                     fontSize: 13,
                     fontWeight: 'bold',
-                    color: selectedTime === timeOpt ? '#ffffff' : COLORS.slate[800],
+                    color: selectedTime === timeOpt.label ? '#ffffff' : COLORS.slate[800],
                   }}
                 >
-                  {timeOpt}
+                  {timeOpt.label}
                 </Text>
               </TouchableOpacity>
             ))}

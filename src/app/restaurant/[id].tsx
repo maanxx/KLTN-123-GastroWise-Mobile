@@ -31,6 +31,9 @@ export default function RestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [restaurant, setRestaurant] = useState<any>(null);
+  const [dishes, setDishes] = useState<any[]>([]);
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [activeMenuTab, setActiveMenuTab] = useState('MAIN');
 
@@ -43,32 +46,26 @@ export default function RestaurantDetailScreen() {
   const fetchRestaurantDetail = async () => {
     try {
       setIsLoading(true);
-      const res: any = await apiClient.get(`/restaurants/${id}`);
-      setRestaurant(res);
-    } catch (e) {
+      setLoadError(null);
+      const [restRes, dishesRes, reviewsRes]: any[] = await Promise.all([
+        apiClient.get(`/restaurants/${id}`),
+        apiClient.get(`/restaurants/${id}/dishes`, { params: { page: 1, limit: 100 } }).catch(() => ({ data: [] })),
+        apiClient.get(`/reviews/restaurant/${id}`).catch(() => ({ data: [] })),
+      ]);
+
+      const restData = restRes?.data || restRes;
+      const dishList = Array.isArray(dishesRes) ? dishesRes : dishesRes?.data || [];
+      const reviewList = Array.isArray(reviewsRes) ? reviewsRes : reviewsRes?.data || [];
+
+      setRestaurant(restData || null);
+      setDishes(Array.isArray(dishList) ? dishList : []);
+      setReviews(Array.isArray(reviewList) ? reviewList : []);
+    } catch (e: any) {
       console.log('Lỗi lấy chi tiết nhà hàng:', e);
-      // Fallback mock nếu API lỗi
-      setRestaurant({
-        _id: id,
-        name: 'Nhà Hàng Lẩu Nướng King BBQ',
-        address: '12 Nguyễn Văn Bảo, Phường 4, Gò Vấp, TP. Hồ Chí Minh',
-        phone: '0912345678',
-        rating: 4.8,
-        priceRange: '199.000đ - 399.000đ',
-        cuisineType: 'Lẩu & Nướng Hàn Quốc',
-        openHours: '10:00 - 22:30',
-        coverImage: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80',
-        aiSummary: {
-          positives: ['Thịt nướng sốt đậm đà, tươi ngon', 'Không gian rộng rãi, máy lạnh mát rượi', 'Phục vụ nhanh nhẹn'],
-          negatives: ['Quán đông vào giờ cao điểm cuối tuần'],
-        },
-        menu: [
-          { id: '1', category: 'MAIN', name: 'Combo Thịt Bò Mỹ Thượng Hạng', price: '299.000đ', image: 'https://images.unsplash.com/photo-1544025162-d76694265947' },
-          { id: '2', category: 'MAIN', name: 'Lẩu Kim Chi Hải Sản Đặc Biệt', price: '249.000đ', image: 'https://images.unsplash.com/photo-1547592166-23ac45744acd' },
-          { id: '3', category: 'SIDE', name: 'Kim Chi Muối Truyền Thống', price: '35.000đ' },
-          { id: '4', category: 'DRINK', name: 'Trà Sữa Oolong Kem Béo', price: '45.000đ' },
-        ],
-      });
+      setRestaurant(null);
+      setDishes([]);
+      setReviews([]);
+      setLoadError(e?.message || 'Không thể tải thông tin nhà hàng.');
     } finally {
       setIsLoading(false);
     }
@@ -275,12 +272,12 @@ export default function RestaurantDetailScreen() {
             ))}
           </View>
 
-          {/* Menu Items */}
-          {(restaurant?.menu || [])
-            .filter((m: any) => m.category === activeMenuTab || !m.category)
+          {/* Menu Items (from GET /restaurants/:id/dishes) */}
+          {(dishes.length > 0 ? dishes : restaurant?.menu || [])
+            .filter((m: any) => !m.category || m.category === activeMenuTab)
             .map((item: any, index: number) => (
               <View
-                key={index}
+                key={item._id || item.id || index}
                 style={{
                   backgroundColor: '#ffffff',
                   borderRadius: 14,
@@ -303,11 +300,45 @@ export default function RestaurantDetailScreen() {
                     {item.name}
                   </Text>
                   <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.primary[600], marginTop: 4 }}>
-                    {item.price}
+                    {typeof item.price === 'number'
+                      ? `${item.price.toLocaleString('vi-VN')}đ`
+                      : item.price}
                   </Text>
                 </View>
               </View>
             ))}
+          {dishes.length === 0 && (!restaurant?.menu || restaurant.menu.length === 0) && (
+            <Text style={{ fontSize: 13, color: COLORS.slate[500], textAlign: 'center', paddingVertical: 16 }}>
+              {loadError || 'Nhà hàng chưa cập nhật thực đơn.'}
+            </Text>
+          )}
+          {reviews.length > 0 && (
+            <View style={{ marginTop: 18 }}>
+              <Text style={{ fontSize: 16, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 10 }}>
+                Đánh Giá Gần Đây ({reviews.length})
+              </Text>
+              {reviews.slice(0, 5).map((rev: any, idx: number) => (
+                <View
+                  key={rev._id || rev.id || idx}
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: 12,
+                    padding: 12,
+                    marginBottom: 8,
+                    borderWidth: 1,
+                    borderColor: COLORS.slate[200],
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.slate[800] }}>
+                    {rev.userName || rev.tenNguoiDung || 'Khách hàng'} · {rev.diemReview || rev.rating || 5}★
+                  </Text>
+                  <Text style={{ fontSize: 12, color: COLORS.slate[600], marginTop: 4 }}>
+                    {rev.noiDung || rev.comment}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
 
