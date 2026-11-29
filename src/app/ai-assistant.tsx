@@ -92,16 +92,16 @@ export default function AIAssistantScreen() {
         metadata: { source: 'ai_copilot' },
       });
 
-      // Gọi Backend AI Copilot NLU endpoint
-      const res: any = await apiClient.post('/restaurants/chat', { 
+      // Gọi Backend AI Copilot NLU endpoint qua Gateway
+      const res: any = await apiClient.post('/restaurants/chat', {
         message: query.trim(),
         userLat: '10.7769',
-        userLon: '106.7009'
-      }).catch(() => null);
+        userLon: '106.7009',
+      });
 
-      let aiReplyText = res?.reply;
+      const aiReplyText = res?.reply || res?.reply_text;
       if (!aiReplyText) {
-        aiReplyText = `GastroWise đã nhận yêu cầu "${query}". Bạn có thể xem gợi ý và các tác vụ nhanh bên dưới nhé!`;
+        throw new Error('Phản hồi từ trợ lý AI không hợp lệ.');
       }
 
       const aiMsg: Message = {
@@ -118,8 +118,16 @@ export default function AIAssistantScreen() {
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 100);
-    } catch (err) {
-      console.log('Lỗi gọi AI Chatbot:', err);
+    } catch (err: any) {
+      const errMessage =
+        err?.message || 'Không thể kết nối tới trợ lý AI qua API Gateway lúc này.';
+      const errMsg: Message = {
+        id: (Date.now() + 1).toString(),
+        sender: 'ai',
+        text: `⚠️ ${errMessage}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setMessages((prev) => [...prev, errMsg]);
     } finally {
       setIsLoading(false);
     }
