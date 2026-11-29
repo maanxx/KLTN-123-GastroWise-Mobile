@@ -1,0 +1,37 @@
+export interface MobileTimeSlotOption {
+  label: string;
+  start_time: string;
+  end_time: string;
+}
+
+export const MOBILE_TIME_OPTIONS: MobileTimeSlotOption[] = [
+  { label: 'Buổi Trưa (11:00 - 13:30)', start_time: '11:00', end_time: '13:30' },
+  { label: 'Buổi Chiều (14:00 - 17:00)', start_time: '14:00', end_time: '17:00' },
+  { label: 'Buổi Tối (18:00 - 21:30)', start_time: '18:00', end_time: '21:30' },
+  { label: 'Cả Ngày (10:00 - 22:00)', start_time: '10:00', end_time: '22:00' },
+];
+
+export function buildMobileItineraryPayload(params: {
+  prompt: string;
+  budget: number;
+  selectedStops: number;
+  routingMode: string;
+  selectedTimeLabel: string;
+  lat?: number;
+  lng?: number;
+}) {
+  const slot =
+    MOBILE_TIME_OPTIONS.find((t) => t.label === params.selectedTimeLabel) ??
+    MOBILE_TIME_OPTIONS[2];
+
+  return {
+    prompt: params.prompt.trim(),
+    budget: params.budget,
+    start_time: slot.start_time,
+    end_time: slot.end_time,
+    desired_stops: params.selectedStops,
+    routing_mode: params.routingMode,
+    lat: params.lat ?? 10.8354,
+    lng: params.lng ?? 106.666,
+  };
+}

@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": ".temp/test-dist",
+    "rootDir": "src",
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    "types": ["node", "react"],
+    "jsx": "react-jsx",
+    "declaration": false,
+    "incremental": false,
+    "sourceMap": false
+  },
+  "include": [
+    "src/constants/index.ts",
+    "src/lib/itinerary/payload.ts",
+    "src/lib/storage/authStorage.ts",
+    "src/lib/api/client.ts",
+    "src/store/authStore.ts"
+  ]
+}

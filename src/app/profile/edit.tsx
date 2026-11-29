@@ -14,8 +14,8 @@ import { useRouter } from 'expo-router';
 import { ArrowLeft, User, Phone, Mail, Camera, CheckCircle2 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../lib/api/client';
+import { getStorageItem } from '../../lib/storage/authStorage';
 import { COLORS, STORAGE_KEYS } from '../../constants';
-import * as SecureStore from 'expo-secure-store';
 
 export default function EditProfileScreen() {
   const router = useRouter();
@@ -40,9 +40,12 @@ export default function EditProfileScreen() {
       });
 
       if (user) {
-        const token = await SecureStore.getItemAsync(STORAGE_KEYS.ACCESS_TOKEN);
+        const token = await getStorageItem(STORAGE_KEYS.ACCESS_TOKEN);
         if (token) {
-          await useAuthStore.getState().setAuth({ ...user, name: name.trim(), phone: phone.trim() }, token);
+          await useAuthStore.getState().setAuth(
+            { ...user, firstName: name.trim(), fullName: name.trim(), name: name.trim(), phone: phone.trim() },
+            token,
+          );
         }
       }
 

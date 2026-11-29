@@ -28,7 +28,9 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "type-check": "tsc --noEmit",
+    "test": "rm -rf .temp/test-dist && tsc -p tsconfig.test.json && node --test src/lib/__tests__/*.test.mjs && rm -rf .temp/test-dist"
   },
   "private": true
 }

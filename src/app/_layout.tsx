@@ -1,15 +1,29 @@
 import { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from '../store/authStore';
 
 export default function RootLayout() {
+  const router = useRouter();
+  const segments = useSegments();
   const checkAuth = useAuthStore((state) => state.checkAuth);
+  const authRedirectReason = useAuthStore((state) => state.authRedirectReason);
+  const clearAuthRedirectReason = useAuthStore((state) => state.clearAuthRedirectReason);
 
   useEffect(() => {
     checkAuth();
-  }, []);
+  }, [checkAuth]);
+
+  useEffect(() => {
+    if (authRedirectReason === 'expired') {
+      const inAuthGroup = segments[0] === '(auth)';
+      clearAuthRedirectReason();
+      if (!inAuthGroup) {
+        router.replace('/(auth)/login');
+      }
+    }
+  }, [authRedirectReason, clearAuthRedirectReason, router, segments]);
 
   return (
     <SafeAreaProvider>

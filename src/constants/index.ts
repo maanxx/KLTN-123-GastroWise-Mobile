@@ -1,17 +1,27 @@
 import { Platform } from 'react-native';
 
-// Tự động nhận diện API Base URL tùy thuộc môi trường chạy (Emulator/Simulator/Wi-Fi/Production)
-export const getBaseUrl = () => {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL;
-  }
-  
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:3001';
+export const DEFAULT_ANDROID_GATEWAY_URL = 'http://10.0.2.2:8080/api/v1';
+export const DEFAULT_LOCAL_GATEWAY_URL = 'http://127.0.0.1:8080/api/v1';
+
+export function resolveGatewayBaseUrl(
+  configuredUrl = process.env.EXPO_PUBLIC_API_URL,
+  platformOs: string = Platform.OS,
+): string {
+  const trimmed = typeof configuredUrl === 'string' ? configuredUrl.trim() : '';
+  if (trimmed.length > 0) {
+    const clean = trimmed.replace(/\/+$/, '');
+    return clean.endsWith('/api/v1') ? clean : `${clean}/api/v1`;
   }
 
-  return 'http://localhost:3001';
-};
+  if (platformOs === 'android') {
+    return DEFAULT_ANDROID_GATEWAY_URL;
+  }
+
+  return DEFAULT_LOCAL_GATEWAY_URL;
+}
+
+// Tự động nhận diện API Base URL tùy thuộc môi trường chạy (Emulator/Simulator/Web/Staging)
+export const getBaseUrl = () => resolveGatewayBaseUrl();
 
 export const API_BASE_URL = getBaseUrl();
 

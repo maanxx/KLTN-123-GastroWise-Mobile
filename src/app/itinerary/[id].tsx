@@ -83,66 +83,9 @@ export default function ItineraryDetailScreen() {
       setItinerary(res);
       if (res.budget) setRecalcBudget(res.budget);
       if (res.routing_mode) setRecalcMode(res.routing_mode);
-    } catch (e) {
+    } catch (e: any) {
       console.log('Lỗi lấy chi tiết lộ trình:', e);
-      setItinerary({
-        _id: id,
-        title: 'Food Tour Ẩm Thực Gò Vấp',
-        prompt: 'Lẩu nướng & trà sữa ở Gò Vấp',
-        budget: 350000,
-        total_cost: 210000,
-        remaining_budget: 140000,
-        start_time: '18:00',
-        routing_mode: 'motorbike',
-        total_distance_km: 4.8,
-        total_duration_mins: 135,
-        co2SavedKg: 1.6,
-        optimizedBy: 'OR-Tools TSPTW',
-        stops: [
-          {
-            stop_id: '1',
-            order_index: 1,
-            restaurant_name: 'Bánh Mì Chảo Cô Ba',
-            restaurant_id: 'r1',
-            address: '12 Nguyễn Văn Bảo, Gò Vấp, TP.HCM',
-            meal_type: 'starter',
-            arrival_time: '18:15',
-            departure_time: '18:45',
-            dining_duration_mins: 30,
-            transit_time_mins: 15,
-            distance_to_next_km: 1.2,
-            estimated_cost: 45000,
-          },
-          {
-            stop_id: '2',
-            order_index: 2,
-            restaurant_name: 'Lẩu Bò Nhà Gỗ Quang Trung',
-            restaurant_id: 'r2',
-            address: '456 Quang Trung, Gò Vấp, TP.HCM',
-            meal_type: 'main',
-            arrival_time: '19:00',
-            departure_time: '19:50',
-            dining_duration_mins: 50,
-            transit_time_mins: 15,
-            distance_to_next_km: 2.1,
-            estimated_cost: 125000,
-          },
-          {
-            stop_id: '3',
-            order_index: 3,
-            restaurant_name: 'Phúc Long Coffee & Tea',
-            restaurant_id: 'r3',
-            address: 'Phan Văn Trị, Gò Vấp, TP.HCM',
-            meal_type: 'cafe',
-            arrival_time: '20:05',
-            departure_time: '20:50',
-            dining_duration_mins: 45,
-            transit_time_mins: 15,
-            distance_to_next_km: 1.5,
-            estimated_cost: 40000,
-          },
-        ],
-      });
+      setItinerary(null);
     } finally {
       setIsLoading(false);
     }

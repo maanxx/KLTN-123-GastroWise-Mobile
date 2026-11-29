@@ -29,24 +29,10 @@ export default function ItinerariesScreen() {
       setIsLoading(true);
       const res: any = await apiClient.get('/itineraries');
       const data = Array.isArray(res) ? res : res?.data || [];
-      setItineraries(data);
+      setItineraries(Array.isArray(data) ? data : []);
     } catch (e) {
       console.log('Lỗi lấy danh sách lộ trình:', e);
-      // Fallback sample data if not logged in or backend empty
-      setItineraries([
-        {
-          _id: 'iti-1',
-          title: 'Food Tour Lẩu & Nướng Đêm Gò Vấp',
-          prompt: 'Ăn lẩu nướng buổi tối ở Gò Vấp',
-          budget: 350000,
-          created_at: '2026-09-20',
-          stops: [
-            { stop_id: '1', restaurant_name: 'King BBQ Gò Vấp' },
-            { stop_id: '2', restaurant_name: 'Lẩu Haidilao Phạm Văn Đồng' },
-            { stop_id: '3', restaurant_name: 'Phúc Long Coffee & Tea' },
-          ],
-        },
-      ]);
+      setItineraries([]);
     } finally {
       setIsLoading(false);
       setRefreshing(false);

@@ -89,19 +89,10 @@ export default function FavoritesScreen() {
       setIsLoading(true);
       const res: any = await apiClient.get('/favorites');
       const data = Array.isArray(res) ? res : res?.data || [];
-      if (data.length > 0) {
-        setFavorites(data);
-      } else {
-        // Fallback to restaurants for discovery when user has no favorites yet
-        const fallbackRes: any = await apiClient.get('/restaurants');
-        const fallbackData = Array.isArray(fallbackRes) ? fallbackRes : fallbackRes?.data || [];
-        setFavorites(fallbackData.slice(0, 4));
-      }
-    } catch (e) {
+      setFavorites(Array.isArray(data) ? data : []);
+    } catch (e: any) {
       console.log('Lỗi lấy danh sách yêu thích:', e);
-      const fallbackRes: any = await apiClient.get('/restaurants').catch(() => []);
-      const fallbackData = Array.isArray(fallbackRes) ? fallbackRes : fallbackRes?.data || [];
-      setFavorites(fallbackData.slice(0, 4));
+      setFavorites([]);
     } finally {
       setIsLoading(false);
     }
@@ -175,8 +166,10 @@ export default function FavoritesScreen() {
       Alert.alert('Thành Công! 🎉', 'Hồ sơ khẩu vị Taste DNA của bạn đã được cập nhật và đồng bộ vào hệ thống!');
     } catch (e: any) {
       setIsSavingPrefs(false);
-      setIsPreferenceModalOpen(false);
-      Alert.alert('Thành Công! 🎉', 'Đã lưu sở thích ẩm thực cá nhân của bạn!');
+      Alert.alert(
+        'Lưu sở thích thất bại',
+        e?.message || 'Vui lòng đăng nhập và thử lại sau.',
+      );
     }
   };
 
