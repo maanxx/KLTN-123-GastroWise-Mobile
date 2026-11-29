@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   mobile-quality:
-    name: Typecheck, Contract Tests & iOS Bundle Export (Expo)
+    name: Typecheck, Contract Tests & iOS/Android Bundle Export (Expo)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -54,6 +54,11 @@ jobs:
         run: |
           npx expo export --platform ios --output-dir .temp/ios-export
           rm -rf .temp/ios-export
+
+      - name: Verify Metro Android bundle export
+        run: |
+          npx expo export --platform android --output-dir .temp/android-export
+          rm -rf .temp/android-export
 
       - name: Advisory Expo Doctor diagnostics
         id: expo_doctor

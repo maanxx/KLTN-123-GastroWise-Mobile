@@ -2,52 +2,121 @@ name: End-to-End Integration Tests
 
 on:
   push:
-    branches: [main, develop, feature/*]
+    branches: [main, develop, 'feature/*', 'feat/*']
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   e2e:
+    name: Mobile <-> Gateway <-> Backend Main E2E
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout Mobile repository
         uses: actions/checkout@v4
         with:
           path: mobile
 
-      - name: Checkout Backend repository (fixed branch)
+      - name: Checkout Backend repository (stable main baseline)
         uses: actions/checkout@v4
         with:
           repository: maanxx/KLTN-123-GastroWise-BE
-          ref: fix/m2.3-backend-integration-security
+          ref: main
           path: backend
 
-      - name: Set up Node.js
+      - name: Record Backend baseline commit SHA
+        working-directory: backend
+        run: |
+          BE_SHA=$(git rev-parse HEAD)
+          echo "Testing against maanxx/KLTN-123-GastroWise-BE main @ ${BE_SHA}"
+          echo "BE_MAIN_SHA=${BE_SHA}" >> "${GITHUB_ENV}"
+
+      - name: Set up Node.js 20 (for E2E JSON assertions)
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Install backend dependencies
-        working-directory: backend
-        run: npm ci
-
-      - name: Build backend Docker images
-        working-directory: backend
-        run: docker compose -f docker-compose.yml build core-service planning-service
-
-      - name: Start Docker Compose (detached)
+      - name: Generate ephemeral isolated CI Docker env file (no Atlas / no real secrets)
         working-directory: backend
         run: |
-          docker compose -f docker-compose.yml up -d mongo-test core-service planning-service nginx-gateway
-          # Wait for gateway health (max 60s)
-          timeout 60 bash -c 'while ! curl -s http://localhost:8080/health | grep -q "UP"; do sleep 2; done'
+          cat << 'EOF' > .env.docker.ci
+          MONGODB_ROOT_USERNAME=ci_mongo_root
+          MONGODB_ROOT_PASSWORD=ci_mongo_root_pass_isolated_only
+          CORE_DB_NAME_STAGING=gastro_core_test
+          PLANNING_DB_NAME_STAGING=gastro_planning_test
+          AI_MONGODB_DB_NAME=gastro_core_test
+          CORE_DB_USER=ci_core_user
+          CORE_DB_PASSWORD=ci_core_pass_isolated_only
+          PLANNING_DB_USER=ci_planning_user
+          PLANNING_DB_PASSWORD=ci_planning_pass_isolated_only
+          AI_DB_USER=ci_ai_readonly
+          AI_DB_PASSWORD=ci_ai_pass_isolated_only
+          JWT_SECRET=ci_isolated_jwt_secret_key_for_e2e_only_32chars
+          INTERNAL_SERVICE_KEY=ci_isolated_internal_service_key_32chars_000
+          INTERNAL_AI_KEY=ci_isolated_internal_ai_key_32chars_000000
+          GOOGLE_CLIENT_ID=ci-placeholder-google-client-id.apps.googleusercontent.com
+          GOOGLE_CLIENT_SECRET=ci-placeholder-google-client-secret
+          EOF
+
+      - name: Build backend Core and Planning Docker images
+        working-directory: backend
+        run: docker compose --env-file .env.docker.ci -f docker-compose.yml build core-service planning-service
+
+      - name: Start isolated Docker Compose stack (Gateway + Core + Planning + MongoDB)
+        working-directory: backend
+        run: |
+          docker compose --env-file .env.docker.ci -f docker-compose.yml up -d mongo-test core-service planning-service nginx-gateway
+          timeout 90 bash -c 'until curl -sf http://localhost:8080/health | grep -q "\"status\":\"UP\""; do sleep 2; done'
+
+      - name: Seed isolated CI restaurants into gastro_core_test
+        working-directory: backend
+        run: |
+          docker exec gastrowise-mongo-test mongosh \
+            "mongodb://ci_mongo_root:ci_mongo_root_pass_isolated_only@127.0.0.1:27017/admin" \
+            --quiet --eval '
+              const col = db.getSiblingDB("gastro_core_test").restaurants;
+              col.insertMany([
+                {
+                  tenQuan: "Phở Hòa Pasteur CI",
+                  diaChi: "260C Pasteur, Quận 3, TP.HCM",
+                  tags: "Món Việt, Phở Bò",
+                  diemTrungBinh: 4.6,
+                  giaCa: "60.000đ - 95.000đ",
+                  gioMoCua: "06:00 - 22:00",
+                  lat: 10.7867,
+                  lon: 106.6881,
+                  location: { type: "Point", coordinates: [106.6881, 10.7867] },
+                  status: "open"
+                },
+                {
+                  tenQuan: "Bánh Mì Huynh Hoa CI",
+                  diaChi: "26 Lê Thị Riêng, Quận 1, TP.HCM",
+                  tags: "Món Việt, Bánh Mì",
+                  diemTrungBinh: 4.7,
+                  giaCa: "65.000đ - 80.000đ",
+                  gioMoCua: "06:00 - 22:00",
+                  lat: 10.7712,
+                  lon: 106.6915,
+                  location: { type: "Point", coordinates: [106.6915, 10.7712] },
+                  status: "open"
+                }
+              ]);
+              print("Seeded CI restaurants:", col.countDocuments());
+            '
 
       - name: Ensure e2e script is executable
         working-directory: mobile
         run: chmod +x scripts/e2e.sh
 
-      - name: Run End-to-End tests
+      - name: Run End-to-End integration tests through Nginx Gateway
         working-directory: mobile
         env:
           EXPO_PUBLIC_API_URL: http://localhost:8080/api/v1
@@ -57,7 +126,7 @@ jobs:
         if: failure()
         working-directory: backend
         run: |
-          docker compose logs > docker-logs.txt
+          docker compose --env-file .env.docker.ci logs --no-color > docker-logs.txt
           tar -czf logs.tar.gz docker-logs.txt
 
       - name: Upload logs artifact
@@ -67,7 +136,9 @@ jobs:
           name: docker-logs
           path: backend/logs.tar.gz
 
-      - name: Tear down Docker Compose
+      - name: Tear down Docker Compose, volumes, and ephemeral CI env
         if: always()
         working-directory: backend
-        run: docker compose down -v
+        run: |
+          docker compose --env-file .env.docker.ci down -v || true
+          rm -f .env.docker.ci

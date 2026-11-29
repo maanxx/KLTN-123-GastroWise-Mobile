@@ -3,80 +3,177 @@ set -euo pipefail
 
 log() { echo "=== $*"; }
 
-# Use provided EXPO_PUBLIC_API_URL or default to localhost gateway
+# Use provided EXPO_PUBLIC_API_URL or default to local Nginx API Gateway
 : "${EXPO_PUBLIC_API_URL:=http://localhost:8080/api/v1}"
-log "API base URL: $EXPO_PUBLIC_API_URL"
+log "API Gateway base URL: $EXPO_PUBLIC_API_URL"
 
-# 1. Register test user to obtain live JWT
-RANDOM_SUFFIX=$(date +%s)_$RANDOM
-EMAIL="testci_${RANDOM_SUFFIX}@example.com"
-USERNAME="user_${RANDOM_SUFFIX}"
-log "Registering test user: $EMAIL ($USERNAME)"
-
-REG_PAYLOAD=$(cat <<EOF
-{
-  "username": "$USERNAME",
-  "email": "$EMAIL",
-  "password": "Password123!"
-}
-EOF
-)
-
-REG_RES=$(curl -s -w "\n%{http_code}" -X POST \
-  -H "Content-Type: application/json" \
-  -d "$REG_PAYLOAD" \
-  "$EXPO_PUBLIC_API_URL/auth/register")
-
-HTTP_CODE=$(echo "$REG_RES" | tail -n 1)
-BODY=$(echo "$REG_RES" | sed '$d')
-
-if [[ "$HTTP_CODE" -ne 201 && "$HTTP_CODE" -ne 200 ]]; then
-  echo "FAIL: User registration returned HTTP $HTTP_CODE: $BODY"
+# Verify request stays on Nginx Gateway (never direct internal ports)
+if [[ "$EXPO_PUBLIC_API_URL" =~ :(3001|3003|5000|27017)(/|$) ]]; then
+  echo "FAIL: EXPO_PUBLIC_API_URL must point to Nginx Gateway (:8080), not internal service ports: $EXPO_PUBLIC_API_URL"
   exit 1
 fi
 
-TOKEN=$(node -e '
-try {
-  const data = JSON.parse(process.argv[1]);
-  console.log(data.accessToken || data.token || "");
-} catch (e) {
-  process.exit(1);
-}
-' "$BODY")
+HTTP_STATUS=""
+HTTP_BODY=""
 
-if [[ -z "$TOKEN" ]]; then
-  echo "FAIL: Could not extract accessToken from registration response: $BODY"
-  exit 1
-fi
-log "Successfully obtained JWT token"
-
-request() {
+call_api() {
   local method=$1
   local endpoint=$2
-  local data=${3:-}
-  curl -s -o /dev/null -w "%{http_code}" -X "$method" \
-    -H "Authorization: Bearer $TOKEN" \
-    -H "Content-Type: application/json" \
-    ${data:+-d "$data"} \
-    "$EXPO_PUBLIC_API_URL$endpoint"
+  local auth_token=${3:-}
+  local payload=${4:-}
+
+  local tmp_body
+  tmp_body=$(mktemp)
+
+  local curl_args=(-sS -o "$tmp_body" -w "%{http_code}" -X "$method" -H "Content-Type: application/json")
+  if [[ -n "$auth_token" ]]; then
+    curl_args+=(-H "Authorization: Bearer $auth_token")
+  fi
+  if [[ -n "$payload" ]]; then
+    curl_args+=(-d "$payload")
+  fi
+
+  HTTP_STATUS=$(curl "${curl_args[@]}" "$EXPO_PUBLIC_API_URL$endpoint")
+  HTTP_BODY=$(cat "$tmp_body")
+  rm -f "$tmp_body"
 }
 
-# ---- Test matrix ----
-log "A‑01 Profile / Me (expect 200)"
-code=$(request GET /auth/profile)
-[[ $code -eq 200 ]] || { echo "FAIL A‑01 Profile ($code)"; exit 1; }
+assert_status() {
+  local label=$1
+  local expected=$2
+  if [[ "$HTTP_STATUS" != "$expected" ]]; then
+    echo "FAIL [$label]: expected HTTP $expected, got HTTP $HTTP_STATUS"
+    echo "Response body: ${HTTP_BODY:0:500}"
+    exit 1
+  fi
+}
 
-log "B‑01 List restaurants (expect 200)"
-code=$(request GET /restaurants)
-[[ $code -eq 200 ]] || { echo "FAIL B‑01 List ($code)"; exit 1; }
+assert_json() {
+  local label=$1
+  local js_check=$2
+  if ! node -e "
+    const data = JSON.parse(process.argv[1]);
+    const ok = ($js_check);
+    if (!ok) {
+      console.error('Assertion failed for $label');
+      process.exit(1);
+    }
+  " "$HTTP_BODY"; then
+    echo "FAIL [$label]: response schema/data assertion failed (HTTP $HTTP_STATUS)"
+    echo "Response body: ${HTTP_BODY:0:500}"
+    exit 1
+  fi
+}
 
-log "C‑01 Weather recommendation (expect 200)"
-code=$(request GET /restaurants/weather-recommend)
-[[ $code -eq 200 ]] || { echo "FAIL C‑01 Weather ($code)"; exit 1; }
+RANDOM_SUFFIX="$(date +%s)_$RANDOM"
+EMAIL="testci_${RANDOM_SUFFIX}@local.gastrowise.test"
+USERNAME="user_${RANDOM_SUFFIX}"
+PASSWORD="TestCiPass!${RANDOM_SUFFIX}"
 
-log "E‑01 Generate itinerary (expect 200 or 201)"
-payload='{"prompt":"Kham pha am thuc Sai Gon","start_time":"09:00","end_time":"18:00","budget":200000,"lat":10.7769,"lng":106.7009}'
-code=$(request POST /itineraries/generate "$payload")
-[[ $code -eq 200 || $code -eq 201 ]] || { echo "FAIL E‑01 Itinerary ($code)"; exit 1; }
+# ---------------------------------------------------------------------------
+# AUTH-01: Register test user via Gateway
+# ---------------------------------------------------------------------------
+log "AUTH-01 POST /auth/register (expect 201)"
+REG_PAYLOAD=$(printf '{"username":"%s","email":"%s","password":"%s"}' "$USERNAME" "$EMAIL" "$PASSWORD")
+call_api POST "/auth/register" "" "$REG_PAYLOAD"
+assert_status "AUTH-01 Register" "201"
+assert_json "AUTH-01 Register" "typeof (data.accessToken || data.token) === 'string' && (data.accessToken || data.token).length > 20 && data.user && data.user.email === '$EMAIL'"
+log "PASS AUTH-01 Register (HTTP $HTTP_STATUS)"
 
-log "All tests passed successfully!"
+# ---------------------------------------------------------------------------
+# AUTH-02: Login with registered credentials via Gateway
+# ---------------------------------------------------------------------------
+log "AUTH-02 POST /auth/login (expect 200)"
+LOGIN_PAYLOAD=$(printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD")
+call_api POST "/auth/login" "" "$LOGIN_PAYLOAD"
+assert_status "AUTH-02 Login" "200"
+assert_json "AUTH-02 Login" "typeof (data.accessToken || data.token) === 'string' && data.user && data.user.email === '$EMAIL'"
+
+TOKEN=$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d.accessToken || d.token || "");' "$HTTP_BODY")
+if [[ -z "$TOKEN" ]]; then
+  echo "FAIL [AUTH-02 Login]: empty accessToken"
+  exit 1
+fi
+log "PASS AUTH-02 Login (HTTP $HTTP_STATUS)"
+
+# ---------------------------------------------------------------------------
+# AUTH-03: Authenticated profile retrieval
+# ---------------------------------------------------------------------------
+log "AUTH-03 GET /auth/profile with valid JWT (expect 200)"
+call_api GET "/auth/profile" "$TOKEN"
+assert_status "AUTH-03 Profile" "200"
+assert_json "AUTH-03 Profile" "data && data.email === '$EMAIL' && typeof data.id === 'string'"
+log "PASS AUTH-03 Profile (HTTP $HTTP_STATUS)"
+
+# ---------------------------------------------------------------------------
+# AUTH-04: Fail-closed invalid JWT check
+# ---------------------------------------------------------------------------
+log "AUTH-04 GET /auth/profile with invalid JWT (expect 401)"
+call_api GET "/auth/profile" "invalid.expired.jwt"
+assert_status "AUTH-04 Invalid JWT" "401"
+log "PASS AUTH-04 Invalid JWT rejected (HTTP $HTTP_STATUS)"
+
+# ---------------------------------------------------------------------------
+# REST-01: Restaurant discovery list
+# ---------------------------------------------------------------------------
+log "REST-01 GET /restaurants (expect 200 + data array)"
+call_api GET "/restaurants?page=1&limit=10" "$TOKEN"
+assert_status "REST-01 List Restaurants" "200"
+assert_json "REST-01 List Restaurants" "Array.isArray(data.data) && data.data.length >= 1"
+FIRST_REST_ID=$(node -e 'const d = JSON.parse(process.argv[1]); console.log((d.data[0] && (d.data[0]._id || d.data[0].id)) || "");' "$HTTP_BODY")
+log "PASS REST-01 List Restaurants (HTTP $HTTP_STATUS, sampleId=$FIRST_REST_ID)"
+
+# ---------------------------------------------------------------------------
+# REST-02: Restaurant detail & dishes
+# ---------------------------------------------------------------------------
+log "REST-02 GET /restaurants/:id and /restaurants/:id/dishes (expect 200)"
+call_api GET "/restaurants/${FIRST_REST_ID}" "$TOKEN"
+assert_status "REST-02 Restaurant Detail" "200"
+assert_json "REST-02 Restaurant Detail" "Boolean(data && (data.tenQuan || data.name))"
+
+call_api GET "/restaurants/${FIRST_REST_ID}/dishes?page=1&limit=20" "$TOKEN"
+assert_status "REST-02 Restaurant Dishes" "200"
+assert_json "REST-02 Restaurant Dishes" "Array.isArray(data.data)"
+log "PASS REST-02 Restaurant Detail & Dishes (HTTP $HTTP_STATUS)"
+
+# ---------------------------------------------------------------------------
+# REST-03: Weather recommendation endpoint
+# ---------------------------------------------------------------------------
+log "REST-03 GET /restaurants/weather-recommend (expect 200 + weather object)"
+call_api GET "/restaurants/weather-recommend?lat=10.7769&lon=106.7009" "$TOKEN"
+assert_status "REST-03 Weather Recommendation" "200"
+assert_json "REST-03 Weather Recommendation" "Boolean(data && data.weather && typeof data.weather === 'object')"
+log "PASS REST-03 Weather Recommendation (HTTP $HTTP_STATUS)"
+
+# ---------------------------------------------------------------------------
+# PLAN-01..03: Generate, retrieve, and confirm (save) itinerary
+# ---------------------------------------------------------------------------
+log "PLAN-01 POST /itineraries/generate (expect 201 + itinerary id & stops)"
+ITIN_PAYLOAD='{"prompt":"Kham pha am thuc Sai Gon","start_time":"11:00","end_time":"17:00","budget":250000,"lat":10.7769,"lng":106.7009,"desired_stops":2,"routing_mode":"motorbike"}'
+call_api POST "/itineraries/generate" "$TOKEN" "$ITIN_PAYLOAD"
+assert_status "PLAN-01 Generate Itinerary" "201"
+assert_json "PLAN-01 Generate Itinerary" "Boolean(data && (data._id || data.id) && Array.isArray(data.stops))"
+ITIN_ID=$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d._id || d.id || "");' "$HTTP_BODY")
+log "PASS PLAN-01 Generate Itinerary (HTTP $HTTP_STATUS, itineraryId=$ITIN_ID)"
+
+log "PLAN-02 GET /itineraries/:id (expect 200)"
+call_api GET "/itineraries/${ITIN_ID}" "$TOKEN"
+assert_status "PLAN-02 Get Itinerary Detail" "200"
+assert_json "PLAN-02 Get Itinerary Detail" "(data._id || data.id) === '$ITIN_ID'"
+log "PASS PLAN-02 Get Itinerary Detail (HTTP $HTTP_STATUS)"
+
+log "PLAN-03 PATCH /itineraries/:id confirm/save (expect 200 + status=confirmed)"
+call_api PATCH "/itineraries/${ITIN_ID}" "$TOKEN" '{"status":"confirmed"}'
+assert_status "PLAN-03 Confirm Itinerary" "200"
+assert_json "PLAN-03 Confirm Itinerary" "data && data.status === 'confirmed'"
+log "PASS PLAN-03 Confirm Itinerary (HTTP $HTTP_STATUS)"
+
+# ---------------------------------------------------------------------------
+# AUTH-05: Logout
+# ---------------------------------------------------------------------------
+log "AUTH-05 POST /auth/logout (expect 200)"
+call_api POST "/auth/logout" "$TOKEN"
+assert_status "AUTH-05 Logout" "200"
+log "PASS AUTH-05 Logout (HTTP $HTTP_STATUS)"
+
+log "All Mobile <-> Gateway E2E integration checks passed successfully!"
