@@ -1,7 +1,7 @@
 # GastroWise Mobile — Manual Simulator & Physical Device Smoke Walkthrough Checklist
 
-**Repository:** `maanxx/KLTN-123-GastroWise-Mobile`  
-**Milestone:** M12.5 (`feat/m12-5-targeted-security-hardening`)  
+**Repository:** `maanxx/KLTN-123-GastroWise-Mobile`
+**Milestone:** M12.5 (`feat/m12-5-targeted-security-hardening`)
 **Manual Execution Status:** **NOT EXECUTED / BLOCKED** (Interactive iOS Simulator, Android Emulator, and physical device UI sessions have not been run in this environment.)
 
 ---
