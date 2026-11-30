@@ -33,29 +33,139 @@ const { resolveGatewayBaseUrl, DEFAULT_ANDROID_GATEWAY_URL, DEFAULT_LOCAL_GATEWA
   require('../../../.temp/test-dist/constants/index.js');
 const { getStorageItem, setStorageItem, deleteStorageItem } =
   require('../../../.temp/test-dist/lib/storage/authStorage.js');
-const { apiClient } =
-  require('../../../.temp/test-dist/lib/api/client.js');
+const {
+  apiClient,
+  normalizeEndpointPath,
+  resolveRequestTimeout,
+  DEFAULT_API_TIMEOUT_MS,
+  RECOMMENDATION_API_TIMEOUT_MS,
+  AI_OPERATION_TIMEOUT_MS,
+} = require('../../../.temp/test-dist/lib/api/client.js');
+const {
+  classifyConnectivityError,
+  deriveGatewayHealthUrl,
+  runGatewayDiagnostics,
+} = require('../../../.temp/test-dist/lib/api/diagnostics.js');
 const { useAuthStore, deriveUsernameFromInput, normalizeAuthUser } =
   require('../../../.temp/test-dist/store/authStore.js');
 const { buildMobileItineraryPayload } =
   require('../../../.temp/test-dist/lib/itinerary/payload.js');
 
-describe('Mobile Gateway URL Resolution', () => {
+describe('Mobile Gateway URL Resolution & Hardening', () => {
   it('routes Android emulator, iOS simulator, Web, and physical devices through /api/v1 on port 8080', () => {
-    assert.equal(resolveGatewayBaseUrl('', 'android'), DEFAULT_ANDROID_GATEWAY_URL);
-    assert.equal(resolveGatewayBaseUrl('', 'android'), 'http://10.0.2.2:8080/api/v1');
+    const prevEnvUrl = process.env.EXPO_PUBLIC_API_URL;
+    delete process.env.EXPO_PUBLIC_API_URL;
+    try {
+      assert.equal(resolveGatewayBaseUrl('', 'android'), DEFAULT_ANDROID_GATEWAY_URL);
+      assert.equal(resolveGatewayBaseUrl(undefined, 'android'), 'http://10.0.2.2:8080/api/v1');
 
-    assert.equal(resolveGatewayBaseUrl('', 'ios'), DEFAULT_LOCAL_GATEWAY_URL);
-    assert.equal(resolveGatewayBaseUrl('', 'web'), 'http://127.0.0.1:8080/api/v1');
+      assert.equal(resolveGatewayBaseUrl('', 'ios'), DEFAULT_LOCAL_GATEWAY_URL);
+      assert.equal(resolveGatewayBaseUrl(undefined, 'web'), 'http://127.0.0.1:8080/api/v1');
 
+      assert.equal(
+        resolveGatewayBaseUrl('http://192.168.1.42:8080', 'ios'),
+        'http://192.168.1.42:8080/api/v1',
+      );
+      assert.equal(
+        resolveGatewayBaseUrl('https://staging-gateway.example.com/api/v1///', 'android'),
+        'https://staging-gateway.example.com/api/v1',
+      );
+    } finally {
+      if (prevEnvUrl !== undefined) {
+        process.env.EXPO_PUBLIC_API_URL = prevEnvUrl;
+      }
+    }
+  });
+
+  it('deduplicates repeated slashes and /api/v1 segments without replacing configured host', () => {
     assert.equal(
-      resolveGatewayBaseUrl('http://192.168.1.42:8080', 'ios'),
+      resolveGatewayBaseUrl('http://192.168.1.42:8080///', 'ios'),
       'http://192.168.1.42:8080/api/v1',
     );
     assert.equal(
-      resolveGatewayBaseUrl('https://staging-gateway.example.com/api/v1/', 'android'),
-      'https://staging-gateway.example.com/api/v1',
+      resolveGatewayBaseUrl('http://192.168.1.42:8080//api/v1/api/v1/', 'ios'),
+      'http://192.168.1.42:8080/api/v1',
     );
+    assert.equal(normalizeEndpointPath('/api/v1/restaurants?page=1'), '/restaurants?page=1');
+    assert.equal(normalizeEndpointPath('//restaurants//nearby'), '/restaurants/nearby');
+  });
+
+  it('rejects malformed or non-HTTP(S) URLs instead of silently falling back to localhost', () => {
+    assert.throws(() => resolveGatewayBaseUrl('not-a-url', 'ios'), /Invalid EXPO_PUBLIC_API_URL/);
+    assert.throws(() => resolveGatewayBaseUrl('192.168.1.42:8080/api/v1', 'ios'), /Invalid EXPO_PUBLIC_API_URL/);
+    assert.throws(() => resolveGatewayBaseUrl('ftp://192.168.1.42:8080/api/v1', 'ios'), /Invalid EXPO_PUBLIC_API_URL/);
+    assert.throws(() => resolveGatewayBaseUrl('http://', 'ios'), /Invalid EXPO_PUBLIC_API_URL/);
+  });
+});
+
+describe('Mobile Tiered Timeout Strategy & Connectivity Diagnostics', () => {
+  it('selects appropriate timeouts per endpoint class and preserves explicit overrides', () => {
+    assert.equal(resolveRequestTimeout('/restaurants?page=1&limit=10'), DEFAULT_API_TIMEOUT_MS);
+    assert.equal(resolveRequestTimeout('/auth/login'), DEFAULT_API_TIMEOUT_MS);
+    assert.equal(resolveRequestTimeout('/taste-dna/me'), DEFAULT_API_TIMEOUT_MS);
+
+    assert.equal(resolveRequestTimeout('/restaurants/weather-recommend'), RECOMMENDATION_API_TIMEOUT_MS);
+    assert.equal(resolveRequestTimeout('/restaurants/recommended?lat=10.7&lon=106.6'), RECOMMENDATION_API_TIMEOUT_MS);
+
+    assert.equal(resolveRequestTimeout('/restaurants/chat'), AI_OPERATION_TIMEOUT_MS);
+    assert.equal(resolveRequestTimeout('/itineraries/generate'), AI_OPERATION_TIMEOUT_MS);
+    assert.equal(resolveRequestTimeout('/itineraries/675a123/recalculate'), AI_OPERATION_TIMEOUT_MS);
+
+    assert.equal(resolveRequestTimeout('/restaurants', 45000), 45000);
+  });
+
+  it('classifies timeout, network, auth, and HTTP errors accurately', () => {
+    const timeoutErr = classifyConnectivityError({ code: 'ECONNABORTED', message: 'timeout of 15000ms exceeded' });
+    assert.equal(timeoutErr.category, 'timeout');
+    assert.ok(timeoutErr.troubleshootingSteps.some((s) => s.includes('--clear')));
+
+    const networkErr = classifyConnectivityError({ code: 'ERR_NETWORK', message: 'Network Error', request: {} });
+    assert.equal(networkErr.category, 'network');
+
+    const authErr = classifyConnectivityError({ response: { status: 401, data: { message: 'Unauthorized' } } });
+    assert.equal(authErr.category, 'auth');
+    assert.equal(authErr.statusCode, 401);
+
+    const httpErr = classifyConnectivityError({ response: { status: 502, data: { message: 'Bad Gateway' } } });
+    assert.equal(httpErr.category, 'http');
+    assert.equal(httpErr.statusCode, 502);
+  });
+
+  it('probes Gateway /health in dev mode and stays disabled in production mode', async () => {
+    assert.equal(deriveGatewayHealthUrl('http://192.168.1.42:8080/api/v1'), 'http://192.168.1.42:8080/health');
+
+    const prodResult = await runGatewayDiagnostics({
+      isDev: false,
+      baseUrl: 'http://192.168.1.42:8080/api/v1',
+    });
+    assert.equal(prodResult.enabled, false);
+    assert.equal(prodResult.apiBaseUrl, '');
+
+    const devOk = await runGatewayDiagnostics({
+      isDev: true,
+      baseUrl: 'http://192.168.1.42:8080/api/v1',
+      fetcher: async (url) => {
+        assert.equal(url, 'http://192.168.1.42:8080/health');
+        return { status: 200, data: { status: 'UP' } };
+      },
+    });
+    assert.equal(devOk.enabled, true);
+    assert.equal(devOk.ok, true);
+    assert.equal(devOk.statusCode, 200);
+    assert.equal(typeof devOk.latencyMs, 'number');
+
+    const devFail = await runGatewayDiagnostics({
+      isDev: true,
+      baseUrl: 'http://192.168.1.42:8080/api/v1',
+      fetcher: async () => {
+        const err = new Error('timeout of 5000ms exceeded');
+        err.code = 'ECONNABORTED';
+        throw err;
+      },
+    });
+    assert.equal(devFail.enabled, true);
+    assert.equal(devFail.ok, false);
+    assert.equal(devFail.category, 'timeout');
   });
 });
 

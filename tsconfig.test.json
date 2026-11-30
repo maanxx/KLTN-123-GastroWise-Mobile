@@ -17,6 +17,7 @@
     "src/lib/itinerary/payload.ts",
     "src/lib/storage/authStorage.ts",
     "src/lib/api/client.ts",
+    "src/lib/api/diagnostics.ts",
     "src/store/authStore.ts"
   ]
 }
