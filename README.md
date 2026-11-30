@@ -8,10 +8,26 @@ Copy `.env.example` to `.env` (never commit `.env` or real host IPs):
 
 | Target Environment | `EXPO_PUBLIC_API_URL` | Notes |
 |---|---|---|
+| Physical iPhone (Expo Go) | `http://<MAC_LAN_IP>:8080/api/v1` | Must use MacBook Wi-Fi LAN IP (`ipconfig getifaddr en0`) |
+| Android Emulator | `http://10.0.2.2:8080/api/v1` | Default Android fallback (routes to Nginx Gateway `:8080`, never `:3001`) |
 | iOS Simulator / Expo Web | `http://127.0.0.1:8080/api/v1` | Default non-Android fallback |
-| Android Emulator | `http://10.0.2.2:8080/api/v1` | Default Android fallback (`usesCleartextTraffic: true`) |
-| Physical Device (Expo Go) | `http://<HOST_LAN_IP>:8080/api/v1` | Ensure local firewall permits TCP `8080` |
 | Free-tier Staging | `https://<STAGING_GATEWAY_HOST>/api/v1` | HTTPS Gateway tunnel / proxy |
+
+### Updating `.env` & Reloading Expo Go (Required Procedure)
+
+Expo inlines `EXPO_PUBLIC_*` variables at bundle transform time and caches them in Metro. Whenever you edit `.env` (for example, when switching Wi-Fi networks and updating `<MAC_LAN_IP>`), follow **all 6 steps**:
+
+1. **Stop Metro** (`Ctrl+C` in the terminal running Expo, or terminate the stale Node/Metro process).
+2. **Confirm the correct `.env` file** (`KLTN-123-GastroWise-Mobile/.env` has `EXPO_PUBLIC_API_URL=http://<MAC_LAN_IP>:8080/api/v1` with no trailing slash or internal port `:3001`).
+3. **Restart using cache clear:**
+   ```bash
+   npx expo start --clear
+   ```
+4. **Reload Expo Go** on the device (scan the new QR code or shake device -> Reload).
+5. **Check iOS Local Network permission:** On iPhone, ensure **Settings -> Privacy & Security -> Local Network -> Expo Go** is enabled.
+6. **Verify Gateway accessibility from iPhone Safari:** Open `http://<MAC_LAN_IP>:8080/health` in iPhone Safari and confirm it returns `{"status":"UP","gateway":"nginx-api-gateway",...}`.
+
+> **Important:** Restarting Metro with `--clear` fixes stale cached `EXPO_PUBLIC_API_URL` values, **but it cannot fix Wi-Fi Client Isolation (AP Isolation) or denied iOS Local Network permissions**. If iPhone Safari times out on `http://<MAC_LAN_IP>:8080/health`, switch both devices to a Personal Hotspot or home router without Client Isolation.
 
 ## Verification Commands
 

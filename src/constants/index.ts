@@ -2,22 +2,64 @@ import { Platform } from 'react-native';
 
 export const DEFAULT_ANDROID_GATEWAY_URL = 'http://10.0.2.2:8080/api/v1';
 export const DEFAULT_LOCAL_GATEWAY_URL = 'http://127.0.0.1:8080/api/v1';
+const API_PREFIX = '/api/v1';
 
+function isDevEnvironment(): boolean {
+  if (typeof __DEV__ !== 'undefined') {
+    return Boolean(__DEV__);
+  }
+  return process.env.NODE_ENV !== 'production';
+}
+
+/**
+ * Validates and normalizes the GastroWise API Gateway base URL.
+ * - Preserves an explicitly configured URL (never silently falls back to localhost).
+ * - Rejects malformed or non-HTTP(S) URLs with a descriptive Error.
+ * - Collapses duplicate slashes and duplicate `/api/v1` path segments.
+ * - Falls back to platform defaults only when `EXPO_PUBLIC_API_URL` is unset/empty.
+ */
 export function resolveGatewayBaseUrl(
   configuredUrl = process.env.EXPO_PUBLIC_API_URL,
   platformOs: string = Platform.OS,
 ): string {
   const trimmed = typeof configuredUrl === 'string' ? configuredUrl.trim() : '';
   if (trimmed.length > 0) {
-    const clean = trimmed.replace(/\/+$/, '');
-    return clean.endsWith('/api/v1') ? clean : `${clean}/api/v1`;
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      throw new Error(
+        `Invalid EXPO_PUBLIC_API_URL "${trimmed}". Expected an http:// or https:// Gateway URL (e.g. http://<MAC_LAN_IP>:8080/api/v1).`,
+      );
+    }
+
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+      throw new Error(
+        `Invalid EXPO_PUBLIC_API_URL "${trimmed}". Protocol must be http:// or https:// with a valid host.`,
+      );
+    }
+
+    let pathname = parsed.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+    while (pathname.endsWith(`${API_PREFIX}${API_PREFIX}`)) {
+      pathname = pathname.slice(0, -API_PREFIX.length);
+    }
+
+    if (!pathname) {
+      pathname = API_PREFIX;
+    } else if (!pathname.endsWith(API_PREFIX)) {
+      pathname = `${pathname}${API_PREFIX}`;
+    }
+
+    return `${parsed.origin}${pathname}`;
   }
 
-  if (platformOs === 'android') {
-    return DEFAULT_ANDROID_GATEWAY_URL;
+  const fallback = platformOs === 'android' ? DEFAULT_ANDROID_GATEWAY_URL : DEFAULT_LOCAL_GATEWAY_URL;
+  if (isDevEnvironment()) {
+    console.info(
+      `[GastroWise] EXPO_PUBLIC_API_URL is unset; using ${platformOs} default (${fallback}). Physical devices require http://<MAC_LAN_IP>:8080/api/v1.`,
+    );
   }
-
-  return DEFAULT_LOCAL_GATEWAY_URL;
+  return fallback;
 }
 
 // Tự động nhận diện API Base URL tùy thuộc môi trường chạy (Emulator/Simulator/Web/Staging)
