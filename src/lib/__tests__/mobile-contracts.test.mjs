@@ -53,20 +53,28 @@ const { buildMobileItineraryPayload } =
 
 describe('Mobile Gateway URL Resolution & Hardening', () => {
   it('routes Android emulator, iOS simulator, Web, and physical devices through /api/v1 on port 8080', () => {
-    assert.equal(resolveGatewayBaseUrl('', 'android'), DEFAULT_ANDROID_GATEWAY_URL);
-    assert.equal(resolveGatewayBaseUrl(undefined, 'android'), 'http://10.0.2.2:8080/api/v1');
+    const prevEnvUrl = process.env.EXPO_PUBLIC_API_URL;
+    delete process.env.EXPO_PUBLIC_API_URL;
+    try {
+      assert.equal(resolveGatewayBaseUrl('', 'android'), DEFAULT_ANDROID_GATEWAY_URL);
+      assert.equal(resolveGatewayBaseUrl(undefined, 'android'), 'http://10.0.2.2:8080/api/v1');
 
-    assert.equal(resolveGatewayBaseUrl('', 'ios'), DEFAULT_LOCAL_GATEWAY_URL);
-    assert.equal(resolveGatewayBaseUrl(undefined, 'web'), 'http://127.0.0.1:8080/api/v1');
+      assert.equal(resolveGatewayBaseUrl('', 'ios'), DEFAULT_LOCAL_GATEWAY_URL);
+      assert.equal(resolveGatewayBaseUrl(undefined, 'web'), 'http://127.0.0.1:8080/api/v1');
 
-    assert.equal(
-      resolveGatewayBaseUrl('http://192.168.1.42:8080', 'ios'),
-      'http://192.168.1.42:8080/api/v1',
-    );
-    assert.equal(
-      resolveGatewayBaseUrl('https://staging-gateway.example.com/api/v1///', 'android'),
-      'https://staging-gateway.example.com/api/v1',
-    );
+      assert.equal(
+        resolveGatewayBaseUrl('http://192.168.1.42:8080', 'ios'),
+        'http://192.168.1.42:8080/api/v1',
+      );
+      assert.equal(
+        resolveGatewayBaseUrl('https://staging-gateway.example.com/api/v1///', 'android'),
+        'https://staging-gateway.example.com/api/v1',
+      );
+    } finally {
+      if (prevEnvUrl !== undefined) {
+        process.env.EXPO_PUBLIC_API_URL = prevEnvUrl;
+      }
+    }
   });
 
   it('deduplicates repeated slashes and /api/v1 segments without replacing configured host', () => {
