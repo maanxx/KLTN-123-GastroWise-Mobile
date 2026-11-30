@@ -34,10 +34,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22 (LTS >= 22.13.0 for Expo SDK 58)
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: package-lock.json
 
@@ -60,20 +60,19 @@ jobs:
           npx expo export --platform android --output-dir .temp/android-export
           rm -rf .temp/android-export
 
-      - name: Advisory Expo Doctor diagnostics
+      - name: Run Expo Doctor diagnostics
         id: expo_doctor
-        continue-on-error: true
         run: |
           set -o pipefail
-          npx --yes expo-doctor | tee /tmp/expo-doctor.txt
+          npx expo-doctor | tee /tmp/expo-doctor.txt
         shell: bash
 
-      - name: Publish Expo Doctor advisory summary
+      - name: Publish Expo Doctor summary
         if: always()
         run: |
           {
-            echo "### Mobile CI — Expo Doctor Advisory Summary"
-            echo "- Outcome: \`${{ steps.expo_doctor.outcome }}\` (tracks SDK 57 minor/patch version alignment separately from blocking bundle/typecheck/contract checks)"
+            echo "### Mobile CI — Expo Doctor Diagnostics Summary"
+            echo "- Outcome: \`${{ steps.expo_doctor.outcome }}\` (verified SDK 58 dependency and environment alignment)"
             echo '```text'
             tail -n 30 /tmp/expo-doctor.txt 2>/dev/null || echo "No Expo Doctor output recorded."
             echo '```'

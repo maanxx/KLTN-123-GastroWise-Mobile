@@ -56,7 +56,7 @@ const QUICK_PROMPTS = [
 
 export default function AIAssistantScreen() {
   const router = useRouter();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   const [messages, setMessages] = useState<Message[]>([
     {
