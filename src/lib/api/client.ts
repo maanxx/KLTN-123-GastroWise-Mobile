@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { API_BASE_URL, STORAGE_KEYS } from '../../constants';
+import { API_BASE_URL, PLANNING_API_BASE_URL, STORAGE_KEYS } from '../../constants';
 import { deleteStorageItem, getStorageItem } from '../storage/authStorage';
 
 type UnauthorizedHandler = () => void | Promise<void>;
@@ -82,6 +82,9 @@ apiClient.interceptors.request.use(
   async (config) => {
     if (typeof config.url === 'string' && !/^https?:\/\//i.test(config.url)) {
       config.url = normalizeEndpointPath(config.url);
+      if (config.url === '/itineraries' || config.url.startsWith('/itineraries/')) {
+        config.baseURL = PLANNING_API_BASE_URL;
+      }
     }
     config.timeout = resolveRequestTimeout(config.url, config.timeout);
 

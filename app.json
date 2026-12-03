@@ -24,6 +24,23 @@
       "expo-router",
       "expo-secure-store",
       "expo-status-bar"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "d70c9ec7-d530-4621-9714-c610f600dcdc"
+      }
+    },
+    "owner": "minhman910",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d70c9ec7-d530-4621-9714-c610f600dcdc"
+    }
   }
 }

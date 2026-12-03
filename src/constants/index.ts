@@ -18,39 +18,43 @@ function isDevEnvironment(): boolean {
  * - Collapses duplicate slashes and duplicate `/api/v1` path segments.
  * - Falls back to platform defaults only when `EXPO_PUBLIC_API_URL` is unset/empty.
  */
+function normalizeHttpBaseUrl(trimmed: string, varName: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(
+      `Invalid ${varName} "${trimmed}". Expected an http:// or https:// Gateway URL (e.g. http://<MAC_LAN_IP>:8080/api/v1).`,
+    );
+  }
+
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+    throw new Error(
+      `Invalid ${varName} "${trimmed}". Protocol must be http:// or https:// with a valid host.`,
+    );
+  }
+
+  let pathname = parsed.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  while (pathname.endsWith(`${API_PREFIX}${API_PREFIX}`)) {
+    pathname = pathname.slice(0, -API_PREFIX.length);
+  }
+
+  if (!pathname) {
+    pathname = API_PREFIX;
+  } else if (!pathname.endsWith(API_PREFIX)) {
+    pathname = `${pathname}${API_PREFIX}`;
+  }
+
+  return `${parsed.origin}${pathname}`;
+}
+
 export function resolveGatewayBaseUrl(
   configuredUrl = process.env.EXPO_PUBLIC_API_URL,
   platformOs: string = Platform.OS,
 ): string {
   const trimmed = typeof configuredUrl === 'string' ? configuredUrl.trim() : '';
   if (trimmed.length > 0) {
-    let parsed: URL;
-    try {
-      parsed = new URL(trimmed);
-    } catch {
-      throw new Error(
-        `Invalid EXPO_PUBLIC_API_URL "${trimmed}". Expected an http:// or https:// Gateway URL (e.g. http://<MAC_LAN_IP>:8080/api/v1).`,
-      );
-    }
-
-    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
-      throw new Error(
-        `Invalid EXPO_PUBLIC_API_URL "${trimmed}". Protocol must be http:// or https:// with a valid host.`,
-      );
-    }
-
-    let pathname = parsed.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
-    while (pathname.endsWith(`${API_PREFIX}${API_PREFIX}`)) {
-      pathname = pathname.slice(0, -API_PREFIX.length);
-    }
-
-    if (!pathname) {
-      pathname = API_PREFIX;
-    } else if (!pathname.endsWith(API_PREFIX)) {
-      pathname = `${pathname}${API_PREFIX}`;
-    }
-
-    return `${parsed.origin}${pathname}`;
+    return normalizeHttpBaseUrl(trimmed, 'EXPO_PUBLIC_API_URL');
   }
 
   const fallback = platformOs === 'android' ? DEFAULT_ANDROID_GATEWAY_URL : DEFAULT_LOCAL_GATEWAY_URL;
@@ -62,10 +66,23 @@ export function resolveGatewayBaseUrl(
   return fallback;
 }
 
+export function resolvePlanningBaseUrl(
+  configuredPlanningUrl = process.env.EXPO_PUBLIC_PLANNING_API_URL,
+  fallbackBaseUrl = API_BASE_URL,
+): string {
+  const trimmed =
+    typeof configuredPlanningUrl === 'string' ? configuredPlanningUrl.trim() : '';
+  if (trimmed.length > 0) {
+    return normalizeHttpBaseUrl(trimmed, 'EXPO_PUBLIC_PLANNING_API_URL');
+  }
+  return fallbackBaseUrl;
+}
+
 // Tự động nhận diện API Base URL tùy thuộc môi trường chạy (Emulator/Simulator/Web/Staging)
 export const getBaseUrl = () => resolveGatewayBaseUrl();
 
 export const API_BASE_URL = getBaseUrl();
+export const PLANNING_API_BASE_URL = resolvePlanningBaseUrl();
 
 export const STORAGE_KEYS = {
   ACCESS_TOKEN: 'gastrowise_mobile_access_token',
