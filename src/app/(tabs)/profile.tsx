@@ -103,7 +103,13 @@ export default function ProfileScreen() {
                 }}
               >
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: COLORS.primary[700] }}>
-                  {user.role === 'admin' ? 'Quản trị viên' : user.role === 'owner' ? 'Chủ nhà hàng' : 'Khách hàng VIP'}
+                  {user.role === 'super_admin'
+                    ? 'Super Admin'
+                    : user.role === 'admin'
+                      ? 'Quản trị viên'
+                      : user.role === 'owner' || user.role === 'restaurant_owner'
+                        ? 'Chủ nhà hàng'
+                        : 'Khách hàng VIP'}
                 </Text>
               </View>
             </View>
