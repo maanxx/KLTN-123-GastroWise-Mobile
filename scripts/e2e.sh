@@ -181,6 +181,11 @@ assert_status "PLAN-01 Generate Itinerary" "201"
 assert_json "PLAN-01 Generate Itinerary" "Boolean(data && (data._id || data.id) && Array.isArray(data.stops))"
 ITIN_ID=$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d._id || d.id || "");' "$HTTP_BODY")
 log "PASS PLAN-01 Generate Itinerary (HTTP $HTTP_STATUS, itineraryId=$ITIN_ID)"
+# Informational only (does not change pass/fail): which solver built the route.
+# 'OR-Tools TSPTW' = AI optimizer; 'Gastronomic Greedy Fallback' / 'Gastronomic
+# Progression Heuristic' = Planning fallback (expected when the stack has no ai-service).
+PLAN_SOLVER_INFO=$(node -e 'const d = JSON.parse(process.argv[1]); console.log("optimizedBy=" + JSON.stringify(d.optimizedBy ?? null) + " stops=" + (Array.isArray(d.stops) ? d.stops.length : "n/a"));' "$HTTP_BODY")
+log "INFO PLAN-01 solver: $PLAN_SOLVER_INFO (E2E_AI_SERVICE_AVAILABLE=$E2E_AI_SERVICE_AVAILABLE)"
 
 log "PLAN-02 GET /itineraries/:id (expect 200)"
 call_api GET "/itineraries/${ITIN_ID}" "$TOKEN"
