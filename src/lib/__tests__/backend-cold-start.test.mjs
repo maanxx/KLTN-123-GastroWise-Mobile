@@ -288,6 +288,68 @@ describe('Backend warm-up (Render cold start, two independent services)', () => 
     assert.equal(serviceState('core').status, 'ready');
     assert.equal(serviceState('planning').status, 'ready');
   });
+
+  // Planning authenticates every request via Core auth-status (3s timeout) and answers
+  // 401 when Core is asleep, which would log the user out: Planning calls need both.
+  it('ensurePlanningReady wakes Core and Planning in parallel after both went to sleep', async () => {
+    const calls = [];
+    warmup.__resetWarmupForTests({
+      now: clock.now,
+      sleep: clock.sleep,
+      coreBaseUrl: API_BASE_URL,
+      planningBaseUrl: PLANNING_API_BASE_URL,
+      fetcher: async (url) => {
+        calls.push(url);
+        return { status: 200 };
+      },
+    });
+
+    await warmup.warmUpBackends();
+    assert.equal(calls.length, 2);
+
+    // App resumed after both Render services slept: readiness is stale for both.
+    clock.t += warmup.READY_TTL_MS + 1;
+    assert.equal(await warmup.ensurePlanningReady(), true);
+    assert.deepEqual(calls.slice(2).sort(), [CORE_HEALTH, PLANNING_HEALTH].sort());
+    assert.equal(serviceState('core').status, 'ready');
+    assert.equal(serviceState('planning').status, 'ready');
+  });
+
+  it('ensurePlanningReady is false (no Planning request should be sent) while Core is unreachable', async () => {
+    warmup.__resetWarmupForTests({
+      now: clock.now,
+      sleep: clock.sleep,
+      coreBaseUrl: API_BASE_URL,
+      planningBaseUrl: PLANNING_API_BASE_URL,
+      fetcher: async (url) => ({ status: url === CORE_HEALTH ? 503 : 200 }),
+    });
+
+    assert.equal(await warmup.ensurePlanningReady(), false);
+    assert.equal(serviceState('core').status, 'unavailable');
+    assert.equal(serviceState('planning').status, 'ready');
+  });
+
+  it('ensurePlanningReady reuses fresh Core readiness from real API responses (no extra health call)', async () => {
+    const calls = [];
+    warmup.__resetWarmupForTests({
+      now: clock.now,
+      sleep: clock.sleep,
+      coreBaseUrl: API_BASE_URL,
+      planningBaseUrl: PLANNING_API_BASE_URL,
+      fetcher: async (url) => {
+        calls.push(url);
+        return { status: 200 };
+      },
+    });
+
+    warmup.markServiceReachable('core');
+    warmup.markServiceReachable('planning');
+    assert.equal(await warmup.ensurePlanningReady(), true);
+    assert.deepEqual(calls, []);
+
+    await warmup.ensurePlanningReady({ force: true });
+    assert.deepEqual(calls.slice().sort(), [CORE_HEALTH, PLANNING_HEALTH].sort());
+  });
 });
 
 describe('apiClient transient retry (GET only, at most once)', () => {

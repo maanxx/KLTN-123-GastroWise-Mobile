@@ -11,7 +11,7 @@ import { useRouter } from 'expo-router';
 import { Route, Plus, MapPin, Sparkles, Navigation, Clock, Leaf, ChevronRight } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../lib/api/client';
-import { ensureServiceReady, useBackendStatusStore } from '../../lib/api/warmup';
+import { ensurePlanningReady, useBackendStatusStore } from '../../lib/api/warmup';
 import { COLORS } from '../../constants';
 
 export default function ItinerariesScreen() {
@@ -31,9 +31,10 @@ export default function ItinerariesScreen() {
     try {
       setIsLoading(true);
       setLoadError(null);
-      // Planning is a separate Render service that may still be asleep: wait for it
-      // (bounded, shared with the app-start warm-up) before the 15s list request.
-      const planningReady = await ensureServiceReady('planning', {
+      // Planning is a separate Render service that may still be asleep, and it
+      // authenticates every request through Core: wait for both (bounded, shared
+      // with the app-start warm-up) before the 15s list request.
+      const planningReady = await ensurePlanningReady({
         force: options.forceHealthCheck,
       });
       if (!planningReady) {

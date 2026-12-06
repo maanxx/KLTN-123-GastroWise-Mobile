@@ -253,6 +253,22 @@ export async function ensureServiceReady(
   return runServiceCheck(service);
 }
 
+/**
+ * Readiness for any Planning request. Planning authenticates every request by
+ * calling Core (`/internal/users/:id/auth-status`, 3s timeout) and answers 401
+ * when Core does not reply in time, which the app treats as an expired session
+ * and logs the user out. So a Planning call is only safe once BOTH services are
+ * awake: Core and Planning are checked in parallel (fresh readiness is reused,
+ * so this adds no health call when Core answered recently).
+ */
+export async function ensurePlanningReady(options: { force?: boolean } = {}): Promise<boolean> {
+  const [coreReady, planningReady] = await Promise.all([
+    ensureServiceReady('core', options),
+    ensureServiceReady('planning', options),
+  ]);
+  return coreReady && planningReady;
+}
+
 /** Records that a real API response came back from the service (keeps it "ready" without health calls). */
 export function markServiceReachable(service: BackendService): void {
   patchService(service, {

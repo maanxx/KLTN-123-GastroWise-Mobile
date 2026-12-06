@@ -41,7 +41,7 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../lib/api/client';
-import { ensureServiceReady } from '../../lib/api/warmup';
+import { ensurePlanningReady } from '../../lib/api/warmup';
 import { COLORS } from '../../constants';
 
 export default function ItineraryDetailScreen() {
@@ -80,9 +80,9 @@ export default function ItineraryDetailScreen() {
   const fetchItineraryDetail = async () => {
     try {
       setIsLoading(true);
-      // Bounded wait for the Planning service (may be asleep on Render); the GET
+      // Bounded wait for Planning and Core (either may be asleep on Render); the GET
       // itself is still retried once by apiClient on timeout/network errors.
-      await ensureServiceReady('planning');
+      await ensurePlanningReady();
       const res: any = await apiClient.get(`/itineraries/${id}`);
       setItinerary(res);
       if (res.budget) setRecalcBudget(res.budget);

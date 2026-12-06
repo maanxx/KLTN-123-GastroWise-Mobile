@@ -13,7 +13,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Sparkles, MapPin, DollarSign, Clock, Compass, CheckCircle2, Navigation, Layers } from 'lucide-react-native';
 import { apiClient } from '../lib/api/client';
-import { ensureServiceReady } from '../lib/api/warmup';
+import { ensurePlanningReady } from '../lib/api/warmup';
 import { COLORS } from '../constants';
 import {
   buildMobileItineraryPayload,
@@ -62,11 +62,12 @@ export default function AiPlannerScreen() {
     try {
       setIsLoading(true);
 
-      // Make sure the Planning service is awake BEFORE sending the (non-idempotent)
-      // generate request: a cold start would otherwise time it out, and POSTs are
-      // never retried automatically to avoid creating duplicate itineraries.
+      // Make sure Planning AND Core (Planning checks the session through Core) are
+      // awake BEFORE sending the (non-idempotent) generate request: a cold start
+      // would otherwise time it out or be answered 401, and POSTs are never
+      // retried automatically to avoid creating duplicate itineraries.
       setIsWakingPlanning(true);
-      const planningReady = await ensureServiceReady('planning');
+      const planningReady = await ensurePlanningReady();
       setIsWakingPlanning(false);
       if (!planningReady) {
         setIsLoading(false);
