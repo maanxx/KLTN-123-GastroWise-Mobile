@@ -550,4 +550,34 @@ describe('Preview publish guard (scripts/public-api-env.js)', () => {
       assert.equal(isLocalOrPrivateHost(host), false, host);
     }
   });
+
+  // eas-cli evaluates app.config.js with EXPO_NO_DOTENV=1 for `eas env:list` / `eas env:create`,
+  // before the EAS variables exist: the guard must not run there, only when Metro bundles.
+  it('runs in metro.config.js (bundling) and not in app.config.js (eas env:* commands)', () => {
+    const keys = ['EXPO_NO_DOTENV', 'EAS_BUILD', 'GASTROWISE_ALLOW_LOCAL_API', 'EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_PLANNING_API_URL'];
+    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    const metroPath = require.resolve('../../../metro.config.js');
+    try {
+      for (const k of keys) delete process.env[k];
+      process.env.EXPO_NO_DOTENV = '1';
+
+      const appConfig = require('../../../app.config.js');
+      const input = { name: 'GastroWise', slug: 'gastrowise-mobile' };
+      assert.deepEqual(appConfig({ config: input }), input);
+
+      delete require.cache[metroPath];
+      assert.throws(() => require(metroPath), /Refusing to export/);
+
+      process.env.EXPO_PUBLIC_API_URL = 'https://core.example.test/api/v1';
+      process.env.EXPO_PUBLIC_PLANNING_API_URL = 'https://planning.example.test/api/v1';
+      delete require.cache[metroPath];
+      assert.doesNotThrow(() => require(metroPath));
+    } finally {
+      delete require.cache[metroPath];
+      for (const k of keys) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+    }
+  });
 });

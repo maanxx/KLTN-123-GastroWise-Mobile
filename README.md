@@ -51,7 +51,7 @@ Free-tier Render services sleep when idle. The first request after a sleep has b
 
 ## Publishing the Preview Update (EAS Update)
 
-The project is on **SDK 58**. For SDK 55 and later, `eas update` requires `--environment`. With that flag, **local `.env` files are ignored**: eas-cli sets `EXPO_NO_DOTENV=1`, and only the variables stored in the EAS environment are inlined. If those variables are missing, the bundle silently falls back to the simulator defaults `127.0.0.1` / `10.0.2.2`. `app.config.js` (with `scripts/public-api-env.js`) blocks this: any EAS-managed export (`EXPO_NO_DOTENV=1` or `EAS_BUILD=true`) fails unless both URLs are `https://` and do not point at localhost or a LAN address. Local development and the CI bundle export are not affected.
+The project is on **SDK 58**. For SDK 55 and later, `eas update` requires `--environment`. With that flag, **local `.env` files are ignored**: eas-cli sets `EXPO_NO_DOTENV=1`, and only the variables stored in the EAS environment are inlined. If those variables are missing, the bundle silently falls back to the simulator defaults `127.0.0.1` / `10.0.2.2`. `metro.config.js` (with `scripts/public-api-env.js`) blocks this: any EAS-managed bundle (`EXPO_NO_DOTENV=1` or `EAS_BUILD=true`) fails unless both URLs are `https://` and do not point at localhost or a LAN address. The guard lives in the Metro config, not `app.config.js`, because eas-cli also evaluates the app config for `eas env:list` / `eas env:create` before the variables exist. Local development and the CI bundle export are not affected.
 
 One-time setup (requires access to the Expo project; these values are public URLs, not secrets):
 
