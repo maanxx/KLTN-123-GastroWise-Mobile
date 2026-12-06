@@ -1,4 +1,4 @@
-import { beforeEach, describe, it } from 'node:test';
+import { after, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
@@ -39,6 +39,9 @@ const {
   MAX_TRANSIENT_RETRIES,
 } = require('../../../.temp/test-dist/lib/api/client.js');
 const warmup = require('../../../.temp/test-dist/lib/api/warmup.js');
+const planning = require('../../../.temp/test-dist/lib/api/planning.js');
+const { setUnauthorizedHandler } = require('../../../.temp/test-dist/lib/api/client.js');
+const { STORAGE_KEYS } = require('../../../.temp/test-dist/constants/index.js');
 const {
   validatePublicApiEnv,
   isLocalOrPrivateHost,
@@ -460,6 +463,147 @@ describe('apiClient transient retry (GET only, at most once)', () => {
     await apiClient.get('/itineraries');
     assert.equal(serviceState('planning').status, 'ready');
     assert.equal(serviceState('core').status, 'idle', 'Planning traffic says nothing about Core');
+  });
+});
+
+// Planning answers 401 when Core is asleep (its JWT check calls Core auth-status), and a 401
+// logs the user out. Itinerary detail and its actions must not send a JWT request until both
+// services are reachable.
+describe('Itinerary detail: Planning requests are gated on Core + Planning readiness', () => {
+  let originalAdapter;
+  let unauthorizedCalls;
+  const clock = { t: 5_000_000 };
+
+  beforeEach(() => {
+    originalAdapter ??= apiClient.defaults.adapter;
+    transientRetryConfig.backoffMs = 0;
+    unauthorizedCalls = 0;
+    setUnauthorizedHandler(() => {
+      unauthorizedCalls += 1;
+    });
+    mockSecureStoreMap.clear();
+    mockSecureStoreMap.set(STORAGE_KEYS.ACCESS_TOKEN, 'user-jwt');
+    mockSecureStoreMap.set(STORAGE_KEYS.USER_INFO, JSON.stringify({ id: 'u1' }));
+  });
+
+  function useHealth(statusFor) {
+    const healthCalls = [];
+    warmup.__resetWarmupForTests({
+      now: () => clock.t,
+      sleep: async () => {},
+      coreBaseUrl: API_BASE_URL,
+      planningBaseUrl: PLANNING_API_BASE_URL,
+      fetcher: async (url) => {
+        healthCalls.push(url);
+        return { status: statusFor(url) };
+      },
+    });
+    return healthCalls;
+  }
+
+  function recordApi(handler) {
+    const seen = [];
+    apiClient.defaults.adapter = async (config) => {
+      seen.push({ method: config.method, url: config.url, baseURL: config.baseURL, auth: config.headers?.Authorization });
+      return handler(config);
+    };
+    return seen;
+  }
+
+  const ok = (config, data) => ({ data, status: 200, statusText: 'OK', headers: {}, config, request: {} });
+
+  function assertSessionKept() {
+    assert.equal(mockSecureStoreMap.get(STORAGE_KEYS.ACCESS_TOKEN), 'user-jwt', 'token must not be cleared');
+    assert.ok(mockSecureStoreMap.has(STORAGE_KEYS.USER_INFO), 'user info must not be cleared');
+    assert.equal(unauthorizedCalls, 0, 'session-expiry handler must not run');
+  }
+
+  for (const [label, down] of [
+    ['Core is asleep', CORE_HEALTH],
+    ['Planning is asleep', PLANNING_HEALTH],
+  ]) {
+    it(`does not send GET /itineraries/:id while ${label}, and keeps the session`, async () => {
+      useHealth((url) => (url === down ? 503 : 200));
+      const seen = recordApi((config) => ok(config, { _id: 'it1' }));
+
+      await assert.rejects(
+        () => planning.fetchItineraryDetail('it1'),
+        (err) => {
+          assert.equal(planning.isPlanningUnavailableError(err), true);
+          assert.equal(err.statusCode, undefined, 'not an HTTP status: the 401 logout path cannot trigger');
+          assert.equal(err.message, planning.PLANNING_UNAVAILABLE_MESSAGE);
+          return true;
+        },
+      );
+      assert.deepEqual(seen, [], 'no Planning request (and no JWT) was sent');
+      assertSessionKept();
+    });
+  }
+
+  it('does not send any detail action (reorder/add/remove stop, recalculate, status, delete) while Core is down', async () => {
+    useHealth((url) => (url === CORE_HEALTH ? 503 : 200));
+    const seen = recordApi((config) => ok(config, {}));
+    const actions = [
+      () => apiClient.patch('/itineraries/it1/reorder', { stop_ids: ['b', 'a'] }),
+      () => apiClient.delete('/itineraries/it1/stops/s1'),
+      () => apiClient.post('/itineraries/it1/stops', { restaurant_id: 'r1' }),
+      () => apiClient.post('/itineraries/it1/recalculate', { budget: 300000, routing_mode: 'motorbike' }),
+      () => apiClient.patch('/itineraries/it1', { status: 'completed' }),
+      () => apiClient.delete('/itineraries/it1'),
+    ];
+    for (const action of actions) {
+      await assert.rejects(() => planning.withPlanningReady(action), planning.PlanningUnavailableError);
+    }
+    assert.deepEqual(seen, []);
+    assertSessionKept();
+  });
+
+  it('sends GET /itineraries/:id to Planning with the JWT once both services are ready', async () => {
+    const healthCalls = useHealth(() => 200);
+    const seen = recordApi((config) => ok(config, { _id: 'it1', budget: 250000, stops: [] }));
+
+    const res = await planning.fetchItineraryDetail('it1');
+    assert.deepEqual(res, { _id: 'it1', budget: 250000, stops: [] });
+    assert.deepEqual(healthCalls.slice().sort(), [CORE_HEALTH, PLANNING_HEALTH].sort());
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].method, 'get');
+    assert.equal(seen[0].url, '/itineraries/it1');
+    assert.equal(seen[0].baseURL, PLANNING_API_BASE_URL);
+    assert.equal(seen[0].auth, 'Bearer user-jwt');
+    assertSessionKept();
+  });
+
+  it('"Thử lại" (force) re-checks both services and loads the detail once they wake up', async () => {
+    let coreAwake = false;
+    useHealth((url) => (url === CORE_HEALTH && !coreAwake ? 503 : 200));
+    const seen = recordApi((config) => ok(config, { _id: 'it1' }));
+
+    await assert.rejects(() => planning.fetchItineraryDetail('it1'), planning.PlanningUnavailableError);
+    assert.equal(seen.length, 0);
+
+    coreAwake = true;
+    assert.deepEqual(await planning.fetchItineraryDetail('it1', { force: true }), { _id: 'it1' });
+    assert.equal(seen.length, 1);
+    assertSessionKept();
+  });
+
+  it('a connection error on the detail GET (no HTTP response) does not clear the session', async () => {
+    useHealth(() => 200);
+    const seen = recordApi((config) => {
+      throw new AxiosError('timeout of 15000ms exceeded', 'ECONNABORTED', config, {});
+    });
+
+    await assert.rejects(() => planning.fetchItineraryDetail('it1'), (err) => {
+      assert.equal(err.statusCode, undefined);
+      return true;
+    });
+    assert.equal(seen.length, 2, 'GET retried once, then surfaced');
+    assertSessionKept();
+  });
+
+  after(() => {
+    apiClient.defaults.adapter = originalAdapter;
+    setUnauthorizedHandler(null);
   });
 });
 

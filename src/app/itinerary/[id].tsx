@@ -41,7 +41,7 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../lib/api/client';
-import { ensurePlanningReady } from '../../lib/api/warmup';
+import { fetchItineraryDetail as requestItineraryDetail, withPlanningReady } from '../../lib/api/planning';
 import { COLORS } from '../../constants';
 
 export default function ItineraryDetailScreen() {
@@ -51,6 +51,7 @@ export default function ItineraryDetailScreen() {
 
   const [itinerary, setItinerary] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   // Modal States
@@ -77,19 +78,28 @@ export default function ItineraryDetailScreen() {
     }
   }, [id]);
 
-  const fetchItineraryDetail = async () => {
+  const fetchItineraryDetail = async (options: { forceHealthCheck?: boolean } = {}) => {
     try {
       setIsLoading(true);
-      // Bounded wait for Planning and Core (either may be asleep on Render); the GET
-      // itself is still retried once by apiClient on timeout/network errors.
-      await ensurePlanningReady();
-      const res: any = await apiClient.get(`/itineraries/${id}`);
+      setLoadError(null);
+      // The GET is sent only once Planning AND Core are awake (Planning answers 401
+      // when Core is asleep, which would log the user out); when they are not, no
+      // request is made and a retry state is shown. The GET itself is still retried
+      // once by apiClient on timeout/network errors.
+      const res: any = await requestItineraryDetail(String(id), {
+        force: options.forceHealthCheck,
+      });
       setItinerary(res);
       if (res.budget) setRecalcBudget(res.budget);
       if (res.routing_mode) setRecalcMode(res.routing_mode);
     } catch (e: any) {
       console.log('Lỗi lấy chi tiết lộ trình:', e);
       setItinerary(null);
+      // 401/403 is handled by the global session-expiry flow; other failures
+      // (including "Planning/Core not ready") get a retry.
+      if (e?.statusCode !== 401 && e?.statusCode !== 403) {
+        setLoadError(e?.message || 'Không thể tải chi tiết lộ trình lúc này.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -107,7 +117,9 @@ export default function ItineraryDetailScreen() {
 
     try {
       setIsActionLoading(true);
-      const res: any = await apiClient.patch(`/itineraries/${id}/reorder`, { stop_ids });
+      const res: any = await withPlanningReady(() =>
+        apiClient.patch(`/itineraries/${id}/reorder`, { stop_ids }),
+      );
       setItinerary(res);
       setIsActionLoading(false);
     } catch (e: any) {
@@ -128,7 +140,9 @@ export default function ItineraryDetailScreen() {
 
     try {
       setIsActionLoading(true);
-      const res: any = await apiClient.patch(`/itineraries/${id}/reorder`, { stop_ids });
+      const res: any = await withPlanningReady(() =>
+        apiClient.patch(`/itineraries/${id}/reorder`, { stop_ids }),
+      );
       setItinerary(res);
       setIsActionLoading(false);
     } catch (e: any) {
@@ -150,7 +164,9 @@ export default function ItineraryDetailScreen() {
           onPress: async () => {
             try {
               setIsActionLoading(true);
-              const res: any = await apiClient.delete(`/itineraries/${id}/stops/${stopId}`);
+              const res: any = await withPlanningReady(() =>
+                apiClient.delete(`/itineraries/${id}/stops/${stopId}`),
+              );
               setItinerary(res);
               setIsActionLoading(false);
               Alert.alert('Thành Công! 🎉', `Đã xóa chặng dừng và cập nhật lại thời gian lộ trình!`);
@@ -197,9 +213,11 @@ export default function ItineraryDetailScreen() {
     try {
       setIsActionLoading(true);
       setIsAddStopModalOpen(false);
-      const res: any = await apiClient.post(`/itineraries/${id}/stops`, {
-        restaurant_id: restId,
-      });
+      const res: any = await withPlanningReady(() =>
+        apiClient.post(`/itineraries/${id}/stops`, {
+          restaurant_id: restId,
+        }),
+      );
       setItinerary(res);
       setIsActionLoading(false);
       Alert.alert('Thành Công! 🎉', 'Đã thêm quán vào lộ trình và tối ưu hóa lại hành trình di chuyển!');
@@ -214,10 +232,12 @@ export default function ItineraryDetailScreen() {
     try {
       setIsActionLoading(true);
       setIsRecalculateModalOpen(false);
-      const res: any = await apiClient.post(`/itineraries/${id}/recalculate`, {
-        budget: recalcBudget,
-        routing_mode: recalcMode,
-      });
+      const res: any = await withPlanningReady(() =>
+        apiClient.post(`/itineraries/${id}/recalculate`, {
+          budget: recalcBudget,
+          routing_mode: recalcMode,
+        }),
+      );
       setItinerary(res);
       setIsActionLoading(false);
       Alert.alert('Thành Công! 🎉', 'AI đã tính toán và tối ưu hóa lại toàn bộ lộ trình theo ràng buộc mới!');
@@ -260,7 +280,7 @@ export default function ItineraryDetailScreen() {
   const handleUpdateStatus = async (newStatus: 'completed' | 'cancelled' | 'confirmed') => {
     try {
       setIsActionLoading(true);
-      await apiClient.patch(`/itineraries/${id}`, { status: newStatus });
+      await withPlanningReady(() => apiClient.patch(`/itineraries/${id}`, { status: newStatus }));
       setItinerary((prev: any) => ({ ...prev, status: newStatus }));
       setIsActionLoading(false);
       const statusText = newStatus === 'completed' ? 'Hoàn thành' : newStatus === 'cancelled' ? 'Hủy' : 'Xác nhận';
@@ -280,7 +300,7 @@ export default function ItineraryDetailScreen() {
         onPress: async () => {
           try {
             setIsActionLoading(true);
-            await apiClient.delete(`/itineraries/${id}`);
+            await withPlanningReady(() => apiClient.delete(`/itineraries/${id}`));
             setIsActionLoading(false);
             Alert.alert('Đã Xóa', 'Lộ trình đã được xóa thành công!', [
               { text: 'OK', onPress: () => router.replace('/(tabs)/itineraries') },
@@ -299,6 +319,67 @@ export default function ItineraryDetailScreen() {
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#ffffff' }}>
         <ActivityIndicator size="large" color={COLORS.primary[600]} />
         <Text style={{ marginTop: 12, color: COLORS.slate[500], fontSize: 14 }}>Đang tải lộ trình Food Tour...</Text>
+      </View>
+    );
+  }
+
+  if (!itinerary && loadError) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: '#ffffff',
+          paddingHorizontal: 24,
+        }}
+      >
+        <View
+          style={{
+            alignItems: 'center',
+            paddingVertical: 28,
+            paddingHorizontal: 18,
+            backgroundColor: '#fff7ed',
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: '#fdba74',
+            alignSelf: 'stretch',
+          }}
+        >
+          <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#9a3412', textAlign: 'center' }}>
+            Chưa tải được lộ trình
+          </Text>
+          <Text style={{ fontSize: 13, color: '#9a3412', textAlign: 'center', marginTop: 6 }}>
+            {loadError}
+          </Text>
+          <View style={{ flexDirection: 'row', marginTop: 14, gap: 10 }}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => router.back()}
+              style={{
+                borderRadius: 12,
+                paddingHorizontal: 16,
+                paddingVertical: 9,
+                borderWidth: 1,
+                borderColor: '#fdba74',
+              }}
+            >
+              <Text style={{ color: '#9a3412', fontSize: 13, fontWeight: 'bold' }}>Quay lại</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => fetchItineraryDetail({ forceHealthCheck: true })}
+              style={{
+                backgroundColor: '#ea580c',
+                borderRadius: 12,
+                paddingHorizontal: 18,
+                paddingVertical: 9,
+              }}
+            >
+              <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: 'bold' }}>Thử lại</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </View>
     );
   }
