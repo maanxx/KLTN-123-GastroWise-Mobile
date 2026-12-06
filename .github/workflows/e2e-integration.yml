@@ -66,14 +66,46 @@ jobs:
           GOOGLE_CLIENT_SECRET=ci-placeholder-google-client-secret
           EOF
 
+      # Backend Core (since BE #49) refuses to start without AUTH_ENCRYPTION_KEY
+      # (32 bytes, 64 hex chars). A fresh random key is generated for every run:
+      # it only protects throwaway OTP/2FA data in the isolated mongo-test volume,
+      # is masked in logs, lives only in the temporary .env.docker.ci (deleted in
+      # the always-run teardown) and is never written to GITHUB_ENV, step outputs
+      # or the docker-logs artifact.
+      - name: Generate ephemeral AUTH_ENCRYPTION_KEY for isolated CI Core
+        working-directory: backend
+        run: |
+          AUTH_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::${AUTH_KEY}"
+          if ! [[ "${AUTH_KEY}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Generated AUTH_ENCRYPTION_KEY has an unexpected format"
+            exit 1
+          fi
+          printf 'AUTH_ENCRYPTION_KEY=%s\n' "${AUTH_KEY}" >> .env.docker.ci
+          unset AUTH_KEY
+          echo "AUTH_ENCRYPTION_KEY generated (64 hex chars, value masked)"
+
+      # Backend main docker-compose.yml does not forward AUTH_ENCRYPTION_KEY into
+      # core-service, so a CI-only override adds it (fails fast if it is unset).
+      # Backend files are not modified.
+      - name: Create CI compose override forwarding AUTH_ENCRYPTION_KEY to Core
+        working-directory: backend
+        run: |
+          cat << 'EOF' > docker-compose.ci-auth.yml
+          services:
+            core-service:
+              environment:
+                - AUTH_ENCRYPTION_KEY=${AUTH_ENCRYPTION_KEY:?AUTH_ENCRYPTION_KEY is required for CI Core}
+          EOF
+
       - name: Build backend Core and Planning Docker images
         working-directory: backend
-        run: docker compose --env-file .env.docker.ci -f docker-compose.yml build core-service planning-service
+        run: docker compose --env-file .env.docker.ci -f docker-compose.yml -f docker-compose.ci-auth.yml build core-service planning-service
 
       - name: Start isolated Docker Compose stack (Gateway + Core + Planning + MongoDB)
         working-directory: backend
         run: |
-          docker compose --env-file .env.docker.ci -f docker-compose.yml up -d mongo-test core-service planning-service nginx-gateway
+          docker compose --env-file .env.docker.ci -f docker-compose.yml -f docker-compose.ci-auth.yml up -d mongo-test core-service planning-service nginx-gateway
           timeout 90 bash -c 'until curl -sf http://localhost:8080/health | grep -q "\"status\":\"UP\""; do sleep 2; done'
 
       - name: Seed isolated CI restaurants into gastro_core_test
@@ -126,7 +158,7 @@ jobs:
         if: failure()
         working-directory: backend
         run: |
-          docker compose --env-file .env.docker.ci logs --no-color > docker-logs.txt
+          docker compose --env-file .env.docker.ci -f docker-compose.yml -f docker-compose.ci-auth.yml logs --no-color > docker-logs.txt
           tar -czf logs.tar.gz docker-logs.txt
 
       - name: Upload logs artifact
@@ -140,5 +172,5 @@ jobs:
         if: always()
         working-directory: backend
         run: |
-          docker compose --env-file .env.docker.ci down -v || true
-          rm -f .env.docker.ci
+          docker compose --env-file .env.docker.ci -f docker-compose.yml -f docker-compose.ci-auth.yml down -v || true
+          rm -f .env.docker.ci docker-compose.ci-auth.yml
