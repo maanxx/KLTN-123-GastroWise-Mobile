@@ -3,6 +3,8 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from '../store/authStore';
+import { warmUpBackends } from '../lib/api/warmup';
+import { BackendStatusBanner } from '../components/BackendStatusBanner';
 
 export default function RootLayout() {
   const router = useRouter();
@@ -12,6 +14,9 @@ export default function RootLayout() {
   const clearAuthRedirectReason = useAuthStore((state) => state.clearAuthRedirectReason);
 
   useEffect(() => {
+    // Wake Core and Planning (separate Render services) in parallel with the auth
+    // check; neither blocks rendering, and warm-up runs once per app session.
+    void warmUpBackends();
     checkAuth();
   }, [checkAuth]);
 
@@ -38,6 +43,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack>
+      <BackendStatusBanner />
     </SafeAreaProvider>
   );
 }

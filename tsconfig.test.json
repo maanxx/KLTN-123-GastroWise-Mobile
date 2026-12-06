@@ -18,6 +18,8 @@
     "src/lib/storage/authStorage.ts",
     "src/lib/api/client.ts",
     "src/lib/api/diagnostics.ts",
+    "src/lib/api/warmup.ts",
+    "src/lib/api/planning.ts",
     "src/store/authStore.ts"
   ]
 }

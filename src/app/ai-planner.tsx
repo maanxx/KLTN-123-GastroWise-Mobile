@@ -13,6 +13,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Sparkles, MapPin, DollarSign, Clock, Compass, CheckCircle2, Navigation, Layers } from 'lucide-react-native';
 import { apiClient } from '../lib/api/client';
+import { ensurePlanningReady } from '../lib/api/warmup';
 import { COLORS } from '../constants';
 import {
   buildMobileItineraryPayload,
@@ -50,6 +51,7 @@ export default function AiPlannerScreen() {
   const [selectedTime, setSelectedTime] = useState(TIME_OPTIONS[2].label);
   const [startLocation, setStartLocation] = useState('Gò Vấp, TP. Hồ Chí Minh');
   const [isLoading, setIsLoading] = useState(false);
+  const [isWakingPlanning, setIsWakingPlanning] = useState(false);
 
   const handleGenerateItinerary = async () => {
     if (!prompt.trim()) {
@@ -59,6 +61,23 @@ export default function AiPlannerScreen() {
 
     try {
       setIsLoading(true);
+
+      // Make sure Planning AND Core (Planning checks the session through Core) are
+      // awake BEFORE sending the (non-idempotent) generate request: a cold start
+      // would otherwise time it out or be answered 401, and POSTs are never
+      // retried automatically to avoid creating duplicate itineraries.
+      setIsWakingPlanning(true);
+      const planningReady = await ensurePlanningReady();
+      setIsWakingPlanning(false);
+      if (!planningReady) {
+        setIsLoading(false);
+        Alert.alert(
+          'Máy chủ lộ trình chưa sẵn sàng',
+          'Máy chủ đang khởi động hoặc tạm thời không phản hồi. Lộ trình chưa được tạo, vui lòng thử lại sau ít phút.',
+        );
+        return;
+      }
+
       const payload = buildMobileItineraryPayload({
         prompt,
         budget,
@@ -83,6 +102,7 @@ export default function AiPlannerScreen() {
       }
     } catch (err: any) {
       setIsLoading(false);
+      setIsWakingPlanning(false);
       console.log('Lỗi sinh lộ trình AI:', err);
       Alert.alert(
         'Tạo lộ trình thất bại',
@@ -356,7 +376,14 @@ export default function AiPlannerScreen() {
             }}
           >
             {isLoading ? (
-              <ActivityIndicator color="#ffffff" />
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <ActivityIndicator color="#ffffff" />
+                {isWakingPlanning ? (
+                  <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '600', marginLeft: 10 }}>
+                    Đang kết nối máy chủ lộ trình...
+                  </Text>
+                ) : null}
+              </View>
             ) : (
               <>
                 <Sparkles size={20} color="#ffffff" style={{ marginRight: 8 }} />

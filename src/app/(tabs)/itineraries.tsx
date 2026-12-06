@@ -11,6 +11,7 @@ import { useRouter } from 'expo-router';
 import { Route, Plus, MapPin, Sparkles, Navigation, Clock, Leaf, ChevronRight } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../lib/api/client';
+import { ensurePlanningReady, useBackendStatusStore } from '../../lib/api/warmup';
 import { COLORS } from '../../constants';
 
 export default function ItinerariesScreen() {
@@ -19,20 +20,38 @@ export default function ItinerariesScreen() {
   const [itineraries, setItineraries] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const planningStatus = useBackendStatusStore((state) => state.services.planning.status);
 
   useEffect(() => {
     fetchItineraries();
   }, []);
 
-  const fetchItineraries = async () => {
+  const fetchItineraries = async (options: { forceHealthCheck?: boolean } = {}) => {
     try {
       setIsLoading(true);
+      setLoadError(null);
+      // Planning is a separate Render service that may still be asleep, and it
+      // authenticates every request through Core: wait for both (bounded, shared
+      // with the app-start warm-up) before the 15s list request.
+      const planningReady = await ensurePlanningReady({
+        force: options.forceHealthCheck,
+      });
+      if (!planningReady) {
+        setItineraries([]);
+        setLoadError('Máy chủ lộ trình chưa phản hồi. Vui lòng thử lại sau ít phút.');
+        return;
+      }
       const res: any = await apiClient.get('/itineraries');
       const data = Array.isArray(res) ? res : res?.data || [];
       setItineraries(Array.isArray(data) ? data : []);
-    } catch (e) {
+    } catch (e: any) {
       console.log('Lỗi lấy danh sách lộ trình:', e);
       setItineraries([]);
+      // 401/403 is handled by the global session-expiry flow; other failures get a retry.
+      if (e?.statusCode !== 401 && e?.statusCode !== 403) {
+        setLoadError(e?.message || 'Không thể tải danh sách lộ trình lúc này.');
+      }
     } finally {
       setIsLoading(false);
       setRefreshing(false);
@@ -128,7 +147,46 @@ export default function ItinerariesScreen() {
         </Text>
 
         {isLoading ? (
-          <ActivityIndicator size="large" color={COLORS.primary[600]} style={{ marginVertical: 40 }} />
+          <View style={{ alignItems: 'center', marginVertical: 40 }}>
+            <ActivityIndicator size="large" color={COLORS.primary[600]} />
+            {planningStatus === 'checking' ? (
+              <Text style={{ fontSize: 13, color: COLORS.slate[500], marginTop: 12, textAlign: 'center' }}>
+                Máy chủ lộ trình đang khởi động...
+              </Text>
+            ) : null}
+          </View>
+        ) : loadError ? (
+          <View
+            style={{
+              alignItems: 'center',
+              paddingVertical: 32,
+              paddingHorizontal: 16,
+              backgroundColor: '#fff7ed',
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#fdba74',
+            }}
+          >
+            <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#9a3412', textAlign: 'center' }}>
+              Chưa tải được lộ trình
+            </Text>
+            <Text style={{ fontSize: 13, color: '#9a3412', textAlign: 'center', marginTop: 6 }}>
+              {loadError}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => fetchItineraries({ forceHealthCheck: true })}
+              style={{
+                marginTop: 14,
+                backgroundColor: '#ea580c',
+                borderRadius: 12,
+                paddingHorizontal: 18,
+                paddingVertical: 9,
+              }}
+            >
+              <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: 'bold' }}>Thử lại</Text>
+            </TouchableOpacity>
+          </View>
         ) : itineraries.length > 0 ? (
           itineraries.map((item) => (
             <TouchableOpacity
