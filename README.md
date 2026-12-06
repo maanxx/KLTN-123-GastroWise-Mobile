@@ -29,6 +29,50 @@ Expo inlines `EXPO_PUBLIC_*` variables at bundle transform time and caches them 
 
 > **Important:** Restarting Metro with `--clear` fixes stale cached `EXPO_PUBLIC_API_URL` values, **but it cannot fix Wi-Fi Client Isolation (AP Isolation) or denied iOS Local Network permissions**. If iPhone Safari times out on `http://<MAC_LAN_IP>:8080/health`, switch both devices to a Personal Hotspot or home router without Client Isolation.
 
+## Render Deployment (Preview) — Core and Planning on Separate Hosts
+
+On Render, Core and Planning are two independent web services:
+
+| Variable | Value |
+|---|---|
+| `EXPO_PUBLIC_API_URL` | `https://gastrowise-core.onrender.com/api/v1` |
+| `EXPO_PUBLIC_PLANNING_API_URL` | `https://gastrowise-planning.onrender.com/api/v1` |
+
+`src/lib/api/client.ts` sends `/itineraries` and `/itineraries/*` to Planning and every other endpoint to Core. Health checks are served outside the prefix (`/health`, `/health/ready`).
+
+### Cold start handling
+
+Free-tier Render services sleep when idle. The first request after a sleep has been measured at **~33 s (Core)** and **~28 s (Planning)**, which is longer than the normal 15 s request timeout. The app handles this as follows:
+
+- **Warm-up at launch** (`src/lib/api/warmup.ts`): pings Core `/health` and Planning `/health` in parallel. Each service gets a 60 s budget and at most 3 attempts. The warm-up runs once per app session and does not block the UI.
+- **Status banner** (`src/components/BackendStatusBanner.tsx`): shows "Đang kết nối máy chủ GastroWise...", then "Máy chủ đang khởi động..." after 4 s, and offers "Thử lại" if Core cannot be reached.
+- **Itinerary screens** call `ensureServiceReady('planning')` before loading or generating. The call is bounded and reuses the launch warm-up. A service seen healthy within 10 minutes, through a health check or any API response, is not checked again.
+- **Single retry**: only `GET`/`HEAD` requests are retried, and only once (after a 0.8 s pause), and only when no HTTP response arrived (timeout or network error). Responses with 401/403/404/4xx/5xx are never retried. `POST`/`PUT`/`PATCH`/`DELETE` requests are never retried automatically; this covers generate itinerary, AI chat, image search, reviews and favorites.
+
+## Publishing the Preview Update (EAS Update)
+
+The project is on **SDK 58**. For SDK 55 and later, `eas update` requires `--environment`. With that flag, **local `.env` files are ignored**: eas-cli sets `EXPO_NO_DOTENV=1`, and only the variables stored in the EAS environment are inlined. If those variables are missing, the bundle silently falls back to the simulator defaults `127.0.0.1` / `10.0.2.2`. `app.config.js` (with `scripts/public-api-env.js`) blocks this: any EAS-managed export (`EXPO_NO_DOTENV=1` or `EAS_BUILD=true`) fails unless both URLs are `https://` and do not point at localhost or a LAN address. Local development and the CI bundle export are not affected.
+
+One-time setup (requires access to the Expo project; these values are public URLs, not secrets):
+
+```bash
+eas env:create --environment preview --name EXPO_PUBLIC_API_URL \
+  --value https://gastrowise-core.onrender.com/api/v1 --visibility plaintext
+eas env:create --environment preview --name EXPO_PUBLIC_PLANNING_API_URL \
+  --value https://gastrowise-planning.onrender.com/api/v1 --visibility plaintext
+npm run env:check:preview   # eas env:list --environment preview
+```
+
+Publish and verify:
+
+```bash
+npm run update:preview      # eas update --branch preview --environment preview
+```
+
+- `eas.json` maps the `preview` build profile to channel `preview` and EAS environment `preview`. Internal preview builds therefore receive updates published to branch `preview`.
+- `runtimeVersion` uses the `appVersion` policy, so it currently resolves to `1.0.0`. **Do not change it** without rebuilding: an update only reaches binaries with the same runtime version.
+- After publishing, open the update group from the Expo dashboard (or with `eas update:view <group-id>`) and check the platform, runtime version and branch. Opening the preview inside a development or preview build is the documented path. Loading an `exp://u.expo.dev/...` link in Expo Go with runtime `1.0.0` has not been verified.
+
 ## Verification Commands
 
 ```bash

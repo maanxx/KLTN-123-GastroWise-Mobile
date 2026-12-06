@@ -31,7 +31,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "type-check": "tsc --noEmit",
-    "test": "rm -rf .temp/test-dist && tsc -p tsconfig.test.json && node --test src/lib/__tests__/*.test.mjs && rm -rf .temp/test-dist"
+    "test": "rm -rf .temp/test-dist && tsc -p tsconfig.test.json && node --test src/lib/__tests__/*.test.mjs && rm -rf .temp/test-dist",
+    "update:preview": "eas update --branch preview --environment preview",
+    "env:check:preview": "eas env:list --environment preview"
   },
   "private": true
 }
