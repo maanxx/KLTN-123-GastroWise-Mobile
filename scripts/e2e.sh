@@ -139,11 +139,37 @@ log "PASS REST-02 Restaurant Detail & Dishes (HTTP $HTTP_STATUS)"
 # ---------------------------------------------------------------------------
 # REST-03: Weather recommendation endpoint
 # ---------------------------------------------------------------------------
-log "REST-03 GET /restaurants/weather-recommend (expect 200 + weather object)"
-call_api GET "/restaurants/weather-recommend?lat=10.7769&lon=106.7009" "$TOKEN"
-assert_status "REST-03 Weather Recommendation" "200"
-assert_json "REST-03 Weather Recommendation" "Boolean(data && data.weather && typeof data.weather === 'object')"
-log "PASS REST-03 Weather Recommendation (HTTP $HTTP_STATUS)"
+# Backend contract (BE #51): Core only returns 200 with real weather from the
+# AI service; when the AI service is unreachable it returns 503 with the
+# standard error body and never fabricated weather. The CI stack does not
+# start ai-service, so 503 is the only correct answer there and a 200 would
+# mean fabricated weather. Set E2E_AI_SERVICE_AVAILABLE=true only when the
+# stack under test runs a real AI service.
+: "${E2E_AI_SERVICE_AVAILABLE:=false}"
+call_api_weather() {
+  call_api GET "/restaurants/weather-recommend?lat=10.7769&lon=106.7009" "$TOKEN"
+}
+if [[ "$E2E_AI_SERVICE_AVAILABLE" == "true" ]]; then
+  log "REST-03 GET /restaurants/weather-recommend with AI service (expect 200 + weather object)"
+  call_api_weather
+  assert_status "REST-03 Weather Recommendation" "200"
+  assert_json "REST-03 Weather Recommendation" "Boolean(data && data.weather && typeof data.weather === 'object' && !Array.isArray(data.weather)) && Array.isArray(data.data)"
+  log "PASS REST-03 Weather Recommendation (HTTP $HTTP_STATUS, AI service available)"
+elif [[ "$E2E_AI_SERVICE_AVAILABLE" == "false" ]]; then
+  log "REST-03 GET /restaurants/weather-recommend without AI service (expect 503 error contract, no weather)"
+  call_api_weather
+  if [[ "$HTTP_STATUS" == "200" ]]; then
+    echo "FAIL [REST-03 Weather Recommendation]: HTTP 200 although no AI service runs in this stack (fabricated weather)"
+    echo "Response body: ${HTTP_BODY:0:500}"
+    exit 1
+  fi
+  assert_status "REST-03 Weather Recommendation" "503"
+  assert_json "REST-03 Weather Recommendation" "data && data.statusCode === 503 && data.error === 'Service Unavailable' && typeof data.message === 'string' && data.message.trim().length > 0 && !('weather' in data) && !('data' in data)"
+  log "PASS REST-03 Weather Recommendation (HTTP $HTTP_STATUS, AI service unavailable -> 503 error contract)"
+else
+  echo "FAIL [REST-03 Weather Recommendation]: E2E_AI_SERVICE_AVAILABLE must be 'true' or 'false', got '$E2E_AI_SERVICE_AVAILABLE'"
+  exit 1
+fi
 
 # ---------------------------------------------------------------------------
 # PLAN-01..03: Generate, retrieve, and confirm (save) itinerary
