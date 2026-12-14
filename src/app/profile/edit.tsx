@@ -18,8 +18,8 @@ import { apiClient } from '../../lib/api/client';
 import { getStorageItem } from '../../lib/storage/authStorage';
 import { pickImageFromLibrary } from '../../lib/media/imagePicker';
 import {
-  parseAvatarUploadResponse,
   resolveAvatarUrl,
+  uploadAndPersistAvatar,
   validateAvatarAsset,
 } from '../../lib/media/avatarUpload';
 import { API_BASE_URL, COLORS, STORAGE_KEYS } from '../../constants';
@@ -76,26 +76,20 @@ export default function EditProfileScreen() {
         } as any);
       }
 
-      const res = await apiClient.post('/auth/avatar', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        transformRequest: (data) => data,
+      const persistedUrl = await uploadAndPersistAvatar({
+        uploadAvatar: () =>
+          apiClient.post('/auth/avatar', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            transformRequest: (data) => data,
+          }),
+        saveProfilePicture: (picture) => apiClient.patch('/auth/profile', { picture }),
       });
-
-      const returnedUrl = parseAvatarUploadResponse(res);
-      if (!returnedUrl) {
-        setAvatarStatus({
-          type: 'error',
-          text: 'Máy chủ không trả về đường dẫn ảnh đại diện hợp lệ.',
-        });
-        setPreviewUri(null);
-        return;
-      }
 
       if (user) {
         const token = await getStorageItem(STORAGE_KEYS.ACCESS_TOKEN);
         if (token) {
           await useAuthStore.getState().setAuth(
-            { ...user, avatar: returnedUrl, picture: returnedUrl },
+            { ...user, avatar: persistedUrl, picture: persistedUrl },
             token,
           );
         }

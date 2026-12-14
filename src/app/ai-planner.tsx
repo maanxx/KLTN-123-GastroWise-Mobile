@@ -14,6 +14,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Sparkles, MapPin, DollarSign, Clock, Compass, CheckCircle2, Navigation, Layers } from 'lucide-react-native';
 import { apiClient } from '../lib/api/client';
 import { ensurePlanningReady } from '../lib/api/warmup';
+import { requestCurrentUserLocation } from '../lib/location/userLocation';
 import { COLORS } from '../constants';
 import {
   buildMobileItineraryPayload,
@@ -63,7 +64,9 @@ export default function AiPlannerScreen() {
   const [selectedStops, setSelectedStops] = useState(3);
   const [routingMode, setRoutingMode] = useState('motorbike');
   const [selectedTime, setSelectedTime] = useState(TIME_OPTIONS[2].label);
-  const [startLocation, setStartLocation] = useState(district || 'Gò Vấp, TP. Hồ Chí Minh');
+  const [startLocation, setStartLocation] = useState(district || '');
+  const [deviceCoords, setDeviceCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isWakingPlanning, setIsWakingPlanning] = useState(false);
 
@@ -80,6 +83,21 @@ export default function AiPlannerScreen() {
 
     try {
       setIsLoading(true);
+      setLocationNotice(null);
+
+      let coords = deviceCoords;
+      if (!coords) {
+        const loc = await requestCurrentUserLocation();
+        if (loc.status !== 'granted') {
+          setIsLoading(false);
+          const msg = `${loc.message} Dịch vụ lập lộ trình yêu cầu tọa độ GPS thực của thiết bị (không hỗ trợ tự động định vị từ tên đường/quận).`;
+          setLocationNotice(msg);
+          Alert.alert('Cần quyền vị trí để tối ưu lộ trình', msg);
+          return;
+        }
+        coords = loc.coords;
+        setDeviceCoords(coords);
+      }
 
       // Make sure Planning AND Core (Planning checks the session through Core) are
       // awake BEFORE sending the (non-idempotent) generate request: a cold start
@@ -103,8 +121,11 @@ export default function AiPlannerScreen() {
         selectedStops,
         routingMode,
         selectedTimeLabel: selectedTime,
+        startLocation,
         cuisines: selectedCuisines,
         dietaryRestrictions: selectedDietary,
+        lat: coords.lat,
+        lng: coords.lon,
       });
 
       const res: any = await apiClient.post('/itineraries/generate', payload);
@@ -424,9 +445,14 @@ export default function AiPlannerScreen() {
                 style={{ flex: 1, fontSize: 14, color: COLORS.slate[900] }}
                 value={startLocation}
                 onChangeText={setStartLocation}
-                placeholder="Nhập vị trí xuất phát..."
+                placeholder="VD: Quận 1, Gò Vấp (làm ngữ cảnh khu vực)..."
               />
             </View>
+            {locationNotice && (
+              <Text style={{ marginTop: 8, fontSize: 12, color: '#b45309', lineHeight: 17 }}>
+                {locationNotice}
+              </Text>
+            )}
           </View>
         </ScrollView>
 

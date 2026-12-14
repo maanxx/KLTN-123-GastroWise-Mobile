@@ -302,21 +302,63 @@ test('Avatar upload validates 5MB limit and resolves relative/absolute URLs', ()
   );
 });
 
-test('Itinerary payload includes cuisines and dietary preferences cleanly', () => {
-  const payload = itinerary.buildMobileItineraryPayload({
+test('Avatar upload persists picture via PATCH /auth/profile and keeps old state on PATCH failure', async () => {
+  const uploadedUrl = 'https://core.example.com/api/v1/media/avatars/65f000000000000000000002';
+  let patchedPayload = null;
+  const saved = await avatar.uploadAndPersistAvatar({
+    uploadAvatar: async () => ({ picture: uploadedUrl }),
+    saveProfilePicture: async (picture) => {
+      patchedPayload = { picture };
+      return { id: 'u1', picture };
+    },
+  });
+  assert.equal(saved, uploadedUrl);
+  assert.deepEqual(patchedPayload, { picture: uploadedUrl });
+
+  await assert.rejects(
+    () =>
+      avatar.uploadAndPersistAvatar({
+        uploadAvatar: async () => ({ picture: uploadedUrl }),
+        saveProfilePicture: async () => {
+          throw new Error('PATCH /auth/profile failed');
+        },
+      }),
+    /PATCH \/auth\/profile failed/,
+  );
+});
+
+test('Itinerary payload has no hardcoded default coordinates and includes startLocation/cuisines/dietary', () => {
+  const withoutCoords = itinerary.buildMobileItineraryPayload({
     prompt: 'Ăn tối Quận 1',
     budget: 300000,
     selectedStops: 3,
     routingMode: 'motorbike',
     selectedTimeLabel: 'Buổi Tối (18:00 - 21:30)',
+    startLocation: 'Quận 1, TP.HCM',
     cuisines: ['Món Việt'],
     dietaryRestrictions: ['Không cay'],
   });
-  assert.equal(payload.start_time, '18:00');
-  assert.equal(payload.end_time, '21:30');
-  assert.equal(payload.desired_stops, 3);
-  assert.ok(payload.prompt.includes('Món Việt'));
-  assert.ok(payload.prompt.includes('Không cay'));
+  assert.equal(withoutCoords.lat, undefined);
+  assert.equal(withoutCoords.lng, undefined);
+  assert.ok(withoutCoords.prompt.includes('Khu vực xuất phát: Quận 1, TP.HCM'));
+  assert.ok(withoutCoords.prompt.includes('Món Việt'));
+  assert.ok(withoutCoords.prompt.includes('Không cay'));
+
+  const withCoords = itinerary.buildMobileItineraryPayload({
+    prompt: 'Ăn tối Quận 1',
+    budget: 300000,
+    selectedStops: 3,
+    routingMode: 'motorbike',
+    selectedTimeLabel: 'Buổi Tối (18:00 - 21:30)',
+    lat: 10.775,
+    lng: 106.701,
+  });
+  assert.equal(withCoords.lat, 10.775);
+  assert.equal(withCoords.lng, 106.701);
+
+  const payloadSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/itinerary/payload.ts'), 'utf8');
+  assert.equal(payloadSrc.includes('10.8354'), false);
+  assert.equal(payloadSrc.includes('106.666'), false);
 });
 
 test('No hardcoded demo dishes, fake notifications, or hardcoded coords in updated screens', () => {

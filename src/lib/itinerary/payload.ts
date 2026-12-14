@@ -11,12 +11,20 @@ export const MOBILE_TIME_OPTIONS: MobileTimeSlotOption[] = [
   { label: 'Cả Ngày (10:00 - 22:00)', start_time: '10:00', end_time: '22:00' },
 ];
 
+export function isValidItineraryCoordinatePair(lat: unknown, lng: unknown): boolean {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (lat === 0 && lng === 0) return false;
+  return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
+
 export function buildMobileItineraryPayload(params: {
   prompt: string;
   budget: number;
   selectedStops: number;
   routingMode: string;
   selectedTimeLabel: string;
+  startLocation?: string;
   cuisines?: string[];
   dietaryRestrictions?: string[];
   lat?: number;
@@ -27,6 +35,10 @@ export function buildMobileItineraryPayload(params: {
     MOBILE_TIME_OPTIONS[2];
 
   const promptParts = [params.prompt.trim()];
+  const startAddr = params.startLocation?.trim();
+  if (startAddr) {
+    promptParts.push(`Khu vực xuất phát: ${startAddr}`);
+  }
   if (params.cuisines && params.cuisines.length > 0) {
     promptParts.push(`Ẩm thực: ${params.cuisines.join(', ')}`);
   }
@@ -34,14 +46,28 @@ export function buildMobileItineraryPayload(params: {
     promptParts.push(`Chế độ ăn: ${params.dietaryRestrictions.join(', ')}`);
   }
 
-  return {
+  const payload: {
+    prompt: string;
+    budget: number;
+    start_time: string;
+    end_time: string;
+    desired_stops: number;
+    routing_mode: string;
+    lat?: number;
+    lng?: number;
+  } = {
     prompt: promptParts.filter(Boolean).join(' • '),
     budget: params.budget,
     start_time: slot.start_time,
     end_time: slot.end_time,
     desired_stops: params.selectedStops,
     routing_mode: params.routingMode,
-    lat: params.lat ?? 10.8354,
-    lng: params.lng ?? 106.666,
   };
+
+  if (isValidItineraryCoordinatePair(params.lat, params.lng)) {
+    payload.lat = params.lat;
+    payload.lng = params.lng;
+  }
+
+  return payload;
 }

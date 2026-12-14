@@ -73,3 +73,24 @@ export function resolveAvatarUrl(rawUrl: string | null | undefined, apiBaseUrl: 
   }
   return null;
 }
+
+/**
+ * Luồng lưu ảnh đại diện chuẩn BE:
+ * 1. POST /auth/avatar -> nhận { picture }
+ * 2. PATCH /auth/profile với { picture }
+ * Chỉ trả về URL cuối cùng khi cả 2 bước thành công.
+ */
+export async function uploadAndPersistAvatar(deps: {
+  uploadAvatar: () => Promise<unknown>;
+  saveProfilePicture: (picture: string) => Promise<unknown>;
+}): Promise<string> {
+  const uploadRes = await deps.uploadAvatar();
+  const returnedUrl = parseAvatarUploadResponse(uploadRes);
+  if (!returnedUrl) {
+    throw new Error('Máy chủ không trả về đường dẫn ảnh đại diện hợp lệ.');
+  }
+
+  const profileRes = await deps.saveProfilePicture(returnedUrl);
+  const persistedUrl = parseAvatarUploadResponse(profileRes) ?? returnedUrl;
+  return persistedUrl;
+}
