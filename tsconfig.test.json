@@ -6,7 +6,10 @@
     "rootDir": "src",
     "module": "commonjs",
     "moduleResolution": "bundler",
-    "types": ["node", "react"],
+    "types": [
+      "node",
+      "react"
+    ],
     "jsx": "react-jsx",
     "declaration": false,
     "incremental": false,
@@ -20,6 +23,7 @@
     "src/lib/api/diagnostics.ts",
     "src/lib/api/warmup.ts",
     "src/lib/api/planning.ts",
-    "src/store/authStore.ts"
+    "src/store/authStore.ts",
+    "src/lib/restaurant/display.ts"
   ]
 }

@@ -5,14 +5,25 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Image,
   ActivityIndicator,
 } from 'react-native';
-import { Search, Filter, Star, MapPin, Compass, Navigation } from 'lucide-react-native';
+import { Search, Filter, MapPin, Compass, Navigation } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../lib/api/client';
 import { COLORS } from '../../constants';
+import { RestaurantImage } from '../../components/RestaurantImage';
+import { PriceText, RatingInline } from '../../components/RestaurantMeta';
+import {
+  RESTAURANT_CLOSED_LABEL,
+  RESTAURANT_MISSING_LABELS,
+  formatDistanceKm,
+  getRestaurantAddress,
+  getRestaurantImageUrl,
+  getRestaurantName,
+  getRestaurantOperatingStatus,
+  getRestaurantRating,
+} from '../../lib/restaurant/display';
 import { tracker } from '../../lib/analytics/tracker';
 
 const FILTERS = ['Tất cả', 'Gần bạn (1-3km)', 'Đánh giá cao (4.5+★)', 'Giá tốt'];
@@ -73,9 +84,8 @@ export default function ExploreScreen() {
     if (!matchesSearch) return false;
 
     if (selectedFilter === 'Đánh giá cao (4.5+★)') {
-      const rawRating = Number(r.rating || r.diemTrungBinh || 0);
-      const rating = rawRating > 5 ? rawRating / 2 : rawRating;
-      return rating >= 4.5;
+      const rating = getRestaurantRating(r);
+      return rating !== null && rating >= 4.5;
     }
     
     return true;
@@ -179,36 +189,23 @@ export default function ExploreScreen() {
                 borderColor: COLORS.slate[200],
               }}
             >
-              <Image
-                source={{ uri: item.image || item.coverImage || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80' }}
-                style={{ width: 110, height: 110 }}
-                resizeMode="cover"
-              />
+              <RestaurantImage uri={getRestaurantImageUrl(item)} style={{ width: 110, height: 110 }} compact />
               <View style={{ flex: 1, padding: 12, justifyContent: 'space-between' }}>
                 <View>
                   <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.slate[900] }} numberOfLines={1}>
-                    {item.tenQuan || item.name || 'Nhà hàng GastroWise'}
+                    {getRestaurantName(item) ?? RESTAURANT_MISSING_LABELS.name}
                   </Text>
+                  {getRestaurantOperatingStatus(item) === 'closed' && (
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#e11d48', marginTop: 2 }}>{RESTAURANT_CLOSED_LABEL}</Text>
+                  )}
                   <Text style={{ fontSize: 12, color: COLORS.slate[500], marginTop: 2 }} numberOfLines={1}>
-                    {item.distance !== undefined ? `📍 ${item.distance}km • ` : '📍 '}{item.diaChi || item.address || 'TP. Hồ Chí Minh'}
+                    {formatDistanceKm(item.distance) ? `📍 ${formatDistanceKm(item.distance)} • ` : '📍 '}{getRestaurantAddress(item) ?? RESTAURANT_MISSING_LABELS.address}
                   </Text>
                 </View>
 
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.primary[600] }}>
-                    {item.giaCa || item.priceRange || '30.000đ - 150.000đ'}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Star size={12} color="#d97706" fill="#d97706" style={{ marginRight: 2 }} />
-                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.slate[800] }}>
-                      {(() => {
-                        const r = item.rating || item.diemTrungBinh;
-                        if (!r) return '4.8';
-                        const num = Number(r);
-                        return (num > 5 ? (num / 2) : num).toFixed(1);
-                      })()}
-                    </Text>
-                  </View>
+                  <PriceText restaurant={item} />
+                  <RatingInline restaurant={item} />
                 </View>
               </View>
             </TouchableOpacity>

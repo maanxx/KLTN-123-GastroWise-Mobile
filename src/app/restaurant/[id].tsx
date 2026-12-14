@@ -25,6 +25,22 @@ import {
 } from 'lucide-react-native';
 import { apiClient } from '../../lib/api/client';
 import { COLORS } from '../../constants';
+import { RestaurantImage } from '../../components/RestaurantImage';
+import {
+  RESTAURANT_CLOSED_LABEL,
+  RESTAURANT_MISSING_LABELS,
+  buildDirectionsUrl,
+  buildTelUrl,
+  formatRating,
+  getRestaurantAddress,
+  getRestaurantImageUrl,
+  getRestaurantName,
+  getRestaurantOpeningHours,
+  getRestaurantOperatingStatus,
+  getRestaurantPhone,
+  getRestaurantPriceRange,
+  getRestaurantRating,
+} from '../../lib/restaurant/display';
 
 export default function RestaurantDetailScreen() {
   const router = useRouter();
@@ -71,15 +87,31 @@ export default function RestaurantDetailScreen() {
     }
   };
 
+  // Session 52 (R02/R20/Q184): never dial or navigate to invented data.
+  const name = getRestaurantName(restaurant);
+  const address = getRestaurantAddress(restaurant);
+  const phone = getRestaurantPhone(restaurant);
+  const telUrl = phone ? buildTelUrl(phone.dial) : null;
+  const directionsUrl = buildDirectionsUrl(restaurant);
+  const openingHours = getRestaurantOpeningHours(restaurant);
+  const priceRange = getRestaurantPriceRange(restaurant);
+  const ratingText = formatRating(getRestaurantRating(restaurant));
+  const isClosed = getRestaurantOperatingStatus(restaurant) === 'closed';
+  const aiPositives: string[] = Array.isArray(restaurant?.aiSummary?.positives)
+    ? restaurant.aiSummary.positives.filter((p: unknown) => typeof p === 'string' && p.trim() !== '')
+    : [];
+
+  const openExternalUrl = (url: string | null, failureMessage: string) => {
+    if (!url) return;
+    Linking.openURL(url).catch(() => Alert.alert('Thông báo', failureMessage));
+  };
+
   const handleCallPhone = () => {
-    const phoneNumber = restaurant?.phone || restaurant?.soDienThoai || '0912345678';
-    Linking.openURL(`tel:${phoneNumber}`);
+    openExternalUrl(telUrl, 'Thiết bị không mở được ứng dụng gọi điện.');
   };
 
   const handleOpenMaps = () => {
-    const address = restaurant?.address || restaurant?.diaChi || 'Gò Vấp, TP. Hồ Chí Minh';
-    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
-    Linking.openURL(url);
+    openExternalUrl(directionsUrl, 'Thiết bị không mở được bản đồ.');
   };
 
   if (isLoading) {
@@ -91,16 +123,39 @@ export default function RestaurantDetailScreen() {
     );
   }
 
+  if (!restaurant) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#ffffff', padding: 24 }}>
+        <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.slate[900], textAlign: 'center' }}>
+          Không thể tải thông tin nhà hàng.
+        </Text>
+        {loadError ? (
+          <Text style={{ marginTop: 8, fontSize: 13, color: COLORS.slate[500], textAlign: 'center' }}>{loadError}</Text>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 20 }}>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={{ paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, backgroundColor: COLORS.slate[100] }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.slate[800] }}>Quay lại</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={fetchRestaurantDetail}
+            style={{ paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, backgroundColor: COLORS.primary[600] }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#ffffff' }}>Thử lại</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         {/* Cover Image & Header Actions */}
         <View style={{ position: 'relative', height: 260 }}>
-          <Image
-            source={{ uri: restaurant?.coverImage || restaurant?.image || restaurant?.hinhAnh || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80' }}
-            style={{ width: '100%', height: '100%' }}
-            resizeMode="cover"
-          />
+          <RestaurantImage uri={getRestaurantImageUrl(restaurant)} style={{ width: '100%', height: '100%' }} />
 
           {/* Top Bar Floating Buttons */}
           <View style={{ position: 'absolute', top: 50, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -136,57 +191,88 @@ export default function RestaurantDetailScreen() {
         {/* Restaurant Main Info Header */}
         <View style={{ padding: 20, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: COLORS.slate[200] }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <Text style={{ fontSize: 22, fontWeight: 'bold', color: COLORS.slate[900], flex: 1, marginRight: 10 }}>
-              {restaurant?.name || restaurant?.tenQuan || 'Nhà Hàng GastroWise'}
+            <Text style={{ fontSize: 22, fontWeight: 'bold', color: name ? COLORS.slate[900] : COLORS.slate[500], flex: 1, marginRight: 10 }}>
+              {name ?? RESTAURANT_MISSING_LABELS.name}
             </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef3c7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
-              <Star size={16} color="#d97706" fill="#d97706" style={{ marginRight: 4 }} />
-              <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#b45309' }}>
-                {restaurant?.rating || restaurant?.diemTrungBinh || '4.8'}
-              </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: ratingText ? '#fef3c7' : COLORS.slate[100], paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
+              {ratingText ? (
+                <>
+                  <Star size={16} color="#d97706" fill="#d97706" style={{ marginRight: 4 }} />
+                  <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#b45309' }}>{ratingText}</Text>
+                </>
+              ) : (
+                <Text style={{ fontSize: 12, color: COLORS.slate[500] }}>{RESTAURANT_MISSING_LABELS.rating}</Text>
+              )}
             </View>
           </View>
 
+          {isClosed && (
+            <View style={{ alignSelf: 'flex-start', marginTop: 8, backgroundColor: '#ffe4e6', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#e11d48' }}>🔴 {RESTAURANT_CLOSED_LABEL}</Text>
+            </View>
+          )}
+
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
             <MapPin size={16} color={COLORS.primary[600]} style={{ marginRight: 6 }} />
-            <Text style={{ fontSize: 13, color: COLORS.slate[600], flex: 1 }} numberOfLines={2}>
-              {restaurant?.address || restaurant?.diaChi || 'Gò Vấp, TP. Hồ Chí Minh'}
+            <Text style={{ fontSize: 13, color: address ? COLORS.slate[600] : COLORS.slate[400], flex: 1 }} numberOfLines={2}>
+              {address ?? RESTAURANT_MISSING_LABELS.address}
             </Text>
           </View>
 
-          <View style={{ flexDirection: 'row', gap: 16, marginTop: 14 }}>
-            <TouchableOpacity
-              onPress={handleCallPhone}
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: COLORS.slate[100],
-                paddingVertical: 10,
-                borderRadius: 12,
-              }}
-            >
-              <Phone size={16} color={COLORS.slate[800]} style={{ marginRight: 6 }} />
-              <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.slate[800] }}>Gọi Điện</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleOpenMaps}
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: COLORS.slate[100],
-                paddingVertical: 10,
-                borderRadius: 12,
-              }}
-            >
-              <MapPin size={16} color={COLORS.primary[600]} style={{ marginRight: 6 }} />
-              <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.primary[700] }}>Chỉ Đường</Text>
-            </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+            <Clock size={16} color={COLORS.slate[500]} style={{ marginRight: 6 }} />
+            <Text style={{ fontSize: 13, color: openingHours ? COLORS.slate[600] : COLORS.slate[400], flex: 1 }} numberOfLines={2}>
+              {openingHours ?? RESTAURANT_MISSING_LABELS.hours}
+            </Text>
           </View>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+            <Phone size={16} color={COLORS.slate[500]} style={{ marginRight: 6 }} />
+            <Text style={{ fontSize: 13, color: phone ? COLORS.slate[600] : COLORS.slate[400], flex: 1 }} numberOfLines={1}>
+              {phone ? phone.display : RESTAURANT_MISSING_LABELS.phone}
+            </Text>
+          </View>
+
+          {(telUrl || directionsUrl) && (
+            <View style={{ flexDirection: 'row', gap: 16, marginTop: 14 }}>
+              {telUrl && (
+                <TouchableOpacity
+                  onPress={handleCallPhone}
+                  accessibilityLabel={`Gọi ${phone?.display ?? ''}`}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: COLORS.slate[100],
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                  }}
+                >
+                  <Phone size={16} color={COLORS.slate[800]} style={{ marginRight: 6 }} />
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.slate[800] }}>Gọi Điện</Text>
+                </TouchableOpacity>
+              )}
+
+              {directionsUrl && (
+                <TouchableOpacity
+                  onPress={handleOpenMaps}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: COLORS.slate[100],
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                  }}
+                >
+                  <MapPin size={16} color={COLORS.primary[600]} style={{ marginRight: 6 }} />
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.primary[700] }}>Chỉ Đường</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
         </View>
 
         {/* AI Sentiment Review Summary Card */}
@@ -205,11 +291,17 @@ export default function RestaurantDetailScreen() {
               <ThumbsUp size={14} color={COLORS.emerald[600]} style={{ marginRight: 6 }} />
               <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.emerald[700] }}>Ưu điểm nổi bật:</Text>
             </View>
-            {(restaurant?.aiSummary?.positives || ['Thực đơn phong phú', 'Không gian sạch sẽ']).map((pos: string, idx: number) => (
-              <Text key={idx} style={{ fontSize: 12, color: COLORS.slate[600], marginLeft: 20, marginBottom: 2 }}>
-                • {pos}
+            {aiPositives.length > 0 ? (
+              aiPositives.map((pos: string, idx: number) => (
+                <Text key={idx} style={{ fontSize: 12, color: COLORS.slate[600], marginLeft: 20, marginBottom: 2 }}>
+                  • {pos}
+                </Text>
+              ))
+            ) : (
+              <Text style={{ fontSize: 12, color: COLORS.slate[400], marginLeft: 20 }}>
+                Chưa có tóm tắt đánh giá.
               </Text>
-            ))}
+            )}
           </View>
 
           {restaurant?.aiSummary?.negatives && restaurant.aiSummary.negatives.length > 0 && (
@@ -330,7 +422,10 @@ export default function RestaurantDetailScreen() {
                   }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.slate[800] }}>
-                    {rev.userName || rev.tenNguoiDung || 'Khách hàng'} · {rev.diemReview || rev.rating || 5}★
+                    {rev.userName || rev.tenNguoiDung || 'Khách hàng'}
+                    {Number.isFinite(Number(rev.diemReview ?? rev.rating)) && Number(rev.diemReview ?? rev.rating) > 0
+                      ? ` · ${Number(rev.diemReview ?? rev.rating)}★`
+                      : ''}
                   </Text>
                   <Text style={{ fontSize: 12, color: COLORS.slate[600], marginTop: 4 }}>
                     {rev.noiDung || rev.comment}
@@ -361,13 +456,13 @@ export default function RestaurantDetailScreen() {
       >
         <View>
           <Text style={{ fontSize: 12, color: COLORS.slate[500] }}>Mức giá tham khảo</Text>
-          <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.primary[600] }}>
-            {restaurant?.priceRange || '199.000đ - 399.000đ'}
+          <Text style={{ fontSize: priceRange ? 15 : 13, fontWeight: priceRange ? 'bold' : '500', color: priceRange ? COLORS.primary[600] : COLORS.slate[500] }}>
+            {priceRange ?? RESTAURANT_MISSING_LABELS.price}
           </Text>
         </View>
 
         <TouchableOpacity
-          onPress={() => router.push(`/ai-planner?initialPrompt=${encodeURIComponent(`Food tour kết hợp với ${restaurant?.name || 'nhà hàng này'}`)}`)}
+          onPress={() => router.push(`/ai-planner?initialPrompt=${encodeURIComponent(`Food tour kết hợp với ${name ?? 'nhà hàng này'}`)}`)}
           style={{
             backgroundColor: COLORS.slate[900],
             paddingHorizontal: 20,
