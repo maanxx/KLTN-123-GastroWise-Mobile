@@ -666,7 +666,7 @@ export default function ItineraryDetailScreen() {
               </View>
 
               <Text style={{ fontSize: 12, color: COLORS.slate[500], marginBottom: 8, marginLeft: 34 }}>
-                📍 {stop.address || stop.restaurant_id?.address || stop.restaurant_id?.diaChi || 'TP. Hồ Chí Minh'}
+                📍 {stop.address || stop.restaurant_id?.address || stop.restaurant_id?.diaChi || 'Chưa có địa chỉ'}
               </Text>
 
               {/* Arrival & Schedule Times (TASK-BIZ-02-03) */}

@@ -5,7 +5,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  Image,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -13,11 +12,19 @@ import {
 import { useRouter } from 'expo-router';
 import { 
   ArrowLeft, Sparkles, Send, Bot, MapPin, 
-  Calendar, Flame, Compass, ChevronRight, Star 
+  Calendar, Flame, Compass, ChevronRight
 } from 'lucide-react-native';
 import { apiClient } from '../lib/api/client';
 import { tracker } from '../lib/analytics/tracker';
 import { COLORS } from '../constants';
+import { RestaurantImage } from '../components/RestaurantImage';
+import { RatingInline } from '../components/RestaurantMeta';
+import {
+  RESTAURANT_MISSING_LABELS,
+  formatDistanceKm,
+  getRestaurantImageUrl,
+  getRestaurantName,
+} from '../lib/restaurant/display';
 
 interface ActionCard {
   type: string;
@@ -430,23 +437,18 @@ export default function AIAssistantScreen() {
                             borderColor: COLORS.slate[200],
                           }}
                         >
-                          <Image
-                            source={{ uri: r.image || r.coverImage || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=400&q=80' }}
-                            style={{ width: '100%', height: 90 }}
-                            resizeMode="cover"
-                          />
+                          <RestaurantImage uri={getRestaurantImageUrl(r)} style={{ width: '100%', height: 90 }} compact />
                           <View style={{ padding: 10 }}>
                             <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.slate[900] }} numberOfLines={1}>
-                              {r.tenQuan || r.name}
+                              {getRestaurantName(r) ?? RESTAURANT_MISSING_LABELS.name}
                             </Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
-                              <Star size={11} color="#d97706" fill="#d97706" style={{ marginRight: 3 }} />
-                              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#b45309' }}>
-                                {Number(r.rating || r.diemTrungBinh || 4.8).toFixed(1)}
-                              </Text>
-                              <Text style={{ fontSize: 11, color: COLORS.slate[400], marginLeft: 6 }}>
-                                📍 {r.distance ? `${r.distance}km` : 'Gần bạn'}
-                              </Text>
+                              <RatingInline restaurant={r} size={11} />
+                              {formatDistanceKm(r.distance) ? (
+                                <Text style={{ fontSize: 11, color: COLORS.slate[400], marginLeft: 6 }}>
+                                  📍 {formatDistanceKm(r.distance)}
+                                </Text>
+                              ) : null}
                             </View>
                             {r.explanation && (
                               <Text style={{ fontSize: 10, color: COLORS.primary[700], marginTop: 4 }} numberOfLines={1}>

@@ -5,18 +5,29 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Image,
   ActivityIndicator,
   FlatList,
   RefreshControl,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Search, MapPin, Star, Flame, Sparkles, SlidersHorizontal, Bell } from 'lucide-react-native';
+import { Search, MapPin, Flame, Sparkles, SlidersHorizontal, Bell } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../lib/api/client';
 import { tracker } from '../../lib/analytics/tracker';
 import { COLORS } from '../../constants';
+import { RestaurantImage } from '../../components/RestaurantImage';
+import { PriceText, RatingInline } from '../../components/RestaurantMeta';
+import {
+  RESTAURANT_CLOSED_LABEL,
+  RESTAURANT_MISSING_LABELS,
+  formatDistanceKm,
+  getRestaurantAddress,
+  getRestaurantCuisineLabel,
+  getRestaurantImageUrl,
+  getRestaurantName,
+  getRestaurantOperatingStatus,
+} from '../../lib/restaurant/display';
 
 const CATEGORIES = [
   { id: '1', name: 'Lẩu & Nướng', icon: '🍲' },
@@ -323,11 +334,7 @@ export default function HomeScreen() {
                   }}
                 >
                   <View style={{ position: 'relative' }}>
-                    <Image
-                      source={{ uri: item.image || item.coverImage || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80' }}
-                      style={{ width: '100%', height: 130 }}
-                      resizeMode="cover"
-                    />
+                    <RestaurantImage uri={getRestaurantImageUrl(item)} style={{ width: '100%', height: 130 }} />
                     {item.tasteScore ? (
                       <View
                         style={{
@@ -353,14 +360,9 @@ export default function HomeScreen() {
                   <View style={{ padding: 12 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.slate[900], flex: 1, marginRight: 6 }} numberOfLines={1}>
-                        {item.name || item.tenQuan || 'Nhà Hàng GastroWise'}
+                        {getRestaurantName(item) ?? RESTAURANT_MISSING_LABELS.name}
                       </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Star size={12} color="#d97706" fill="#d97706" style={{ marginRight: 2 }} />
-                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#b45309' }}>
-                          {Number(item.rating || item.diemTrungBinh || 4.8).toFixed(1)}
-                        </Text>
-                      </View>
+                      <RatingInline restaurant={item} />
                     </View>
 
                     {/* Explainability Pill */}
@@ -382,11 +384,9 @@ export default function HomeScreen() {
 
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: COLORS.slate[100] }}>
                       <Text style={{ fontSize: 12, color: COLORS.slate[500] }}>
-                        📍 {item.distance ? `${item.distance}km` : 'Gần bạn'}
+                        {formatDistanceKm(item.distance) ? `📍 ${formatDistanceKm(item.distance)}` : ''}
                       </Text>
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.primary[600] }}>
-                        {item.giaCa || item.priceRange || '30.000đ+'}
-                      </Text>
+                      <PriceText restaurant={item} />
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -425,39 +425,28 @@ export default function HomeScreen() {
                   borderColor: COLORS.slate[200],
                 }}
               >
-                <Image
-                  source={{ uri: item.image || item.coverImage || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80' }}
-                  style={{ width: '100%', height: 160 }}
-                  resizeMode="cover"
-                />
+                <RestaurantImage uri={getRestaurantImageUrl(item)} style={{ width: '100%', height: 160 }} />
+                {getRestaurantOperatingStatus(item) === 'closed' && (
+                  <View style={{ position: 'absolute', top: 10, left: 10, backgroundColor: '#ffe4e6', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#e11d48' }}>{RESTAURANT_CLOSED_LABEL}</Text>
+                  </View>
+                )}
                 <View style={{ padding: 14 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={{ fontSize: 16, fontWeight: 'bold', color: COLORS.slate[900], flex: 1, marginRight: 8 }}>
-                      {item.name || item.tenQuan || 'Nhà Hàng GastroWise'}
+                      {getRestaurantName(item) ?? RESTAURANT_MISSING_LABELS.name}
                     </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef3c7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-                      <Star size={14} color="#d97706" fill="#d97706" style={{ marginRight: 4 }} />
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#b45309' }}>
-                        {(() => {
-                          const r = item.rating || item.diemTrungBinh;
-                          if (!r) return '4.8';
-                          const num = Number(r);
-                          return (num > 5 ? (num / 2) : num).toFixed(1);
-                        })()}
-                      </Text>
-                    </View>
+                    <RatingInline restaurant={item} badge />
                   </View>
 
                   <Text style={{ fontSize: 13, color: COLORS.slate[500], marginTop: 4 }} numberOfLines={1}>
-                    📍 {item.diaChi || item.address || 'TP. Hồ Chí Minh'}
+                    📍 {getRestaurantAddress(item) ?? RESTAURANT_MISSING_LABELS.address}
                   </Text>
 
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.slate[100] }}>
-                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.primary[600] }}>
-                      {item.giaCa || item.priceRange || '30.000đ - 150.000đ'}
-                    </Text>
+                    <PriceText restaurant={item} size={13} />
                     <Text style={{ fontSize: 12, color: COLORS.slate[500], fontWeight: '500' }}>
-                      {item.tags ? item.tags.split(',')[0] : (item.cuisineType || 'Nhà hàng')}
+                      {getRestaurantCuisineLabel(item) ?? ''}
                     </Text>
                   </View>
                 </View>

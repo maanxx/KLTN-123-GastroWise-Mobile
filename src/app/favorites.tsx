@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Image,
   ActivityIndicator,
   Alert,
   Modal,
@@ -14,7 +13,6 @@ import { useRouter } from 'expo-router';
 import {
   ArrowLeft,
   Heart,
-  Star,
   MapPin,
   Dna,
   Sparkles,
@@ -28,6 +26,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../lib/api/client';
 import { COLORS } from '../constants';
+import { RestaurantImage } from '../components/RestaurantImage';
+import { PriceText, RatingInline } from '../components/RestaurantMeta';
+import {
+  RESTAURANT_MISSING_LABELS,
+  getRestaurantAddress,
+  getRestaurantImageUrl,
+  getRestaurantName,
+} from '../lib/restaurant/display';
 import { useAuthStore } from '../store/authStore';
 
 const CUISINE_OPTIONS = [
@@ -351,16 +357,12 @@ export default function FavoritesScreen() {
                 flexDirection: 'row',
               }}
             >
-              <Image
-                source={{ uri: item.coverImage || item.image || item.avatarUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80' }}
-                style={{ width: 110, height: 110 }}
-                resizeMode="cover"
-              />
+              <RestaurantImage uri={getRestaurantImageUrl(item)} style={{ width: 110, height: 110 }} compact />
 
               <View style={{ flex: 1, padding: 12, justifyContent: 'space-between' }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.slate[900], flex: 1, marginRight: 6 }} numberOfLines={1}>
-                    {item.name || item.tenQuan}
+                    {getRestaurantName(item) ?? RESTAURANT_MISSING_LABELS.name}
                   </Text>
                   <TouchableOpacity onPress={() => handleRemoveFavorite(item._id || item.id)}>
                     <Heart size={20} color="#ef4444" fill="#ef4444" />
@@ -368,24 +370,12 @@ export default function FavoritesScreen() {
                 </View>
 
                 <Text style={{ fontSize: 12, color: COLORS.slate[500] }} numberOfLines={1}>
-                  📍 {item.address || item.diaChi || 'TP. Hồ Chí Minh'}
+                  📍 {getRestaurantAddress(item) ?? RESTAURANT_MISSING_LABELS.address}
                 </Text>
 
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.primary[600] }}>
-                    {item.priceRange || item.giaCa || '150.000đ - 300.000đ'}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Star size={12} color="#d97706" fill="#d97706" style={{ marginRight: 2 }} />
-                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.slate[800] }}>
-                      {(() => {
-                        const r = item.rating || item.diemTrungBinh;
-                        if (!r) return '4.8';
-                        const num = Number(r);
-                        return (num > 5 ? num / 2 : num).toFixed(1);
-                      })()}
-                    </Text>
-                  </View>
+                  <PriceText restaurant={item} />
+                  <RatingInline restaurant={item} />
                 </View>
               </View>
             </TouchableOpacity>

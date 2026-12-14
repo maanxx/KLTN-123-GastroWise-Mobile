@@ -21,9 +21,9 @@ export default function EditProfileScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
 
-  const [name, setName] = useState(user?.name || 'Nguyễn Văn A');
-  const [phone, setPhone] = useState(user?.phone || '0912345678');
-  const [email] = useState(user?.email || 'user@gastrowise.com');
+  const [name, setName] = useState(user?.name || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [email] = useState(user?.email || '');
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSaveProfile = async () => {
