@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   User,
   ShieldCheck,
@@ -14,14 +14,43 @@ import {
   Dna,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuthStore } from '../../store/authStore';
-import { COLORS } from '../../constants';
+import { useAuthStore, normalizeAuthUser } from '../../store/authStore';
+import { apiClient } from '../../lib/api/client';
+import { resolveAvatarUrl } from '../../lib/media/avatarUpload';
+import { getStorageItem } from '../../lib/storage/authStorage';
+import { API_BASE_URL, COLORS, STORAGE_KEYS } from '../../constants';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const user = useAuthStore((state) => state.user);
+  const setAuth = useAuthStore((state) => state.setAuth);
   const logout = useAuthStore((state) => state.logout);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
+
+  const avatarUri = resolveAvatarUrl(user?.avatar || user?.picture, API_BASE_URL);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return;
+      let active = true;
+      (async () => {
+        try {
+          const res = await apiClient.get('/auth/profile');
+          const token = await getStorageItem(STORAGE_KEYS.ACCESS_TOKEN);
+          if (active && res && token) {
+            setAvatarLoadError(false);
+            await setAuth(normalizeAuthUser(res), token);
+          }
+        } catch {
+          // Keep cached user if refresh fails transiently
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }, [user?.id]),
+  );
 
   const handleLogout = () => {
     Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất khỏi ứng dụng GastroWise?', [
@@ -81,9 +110,18 @@ export default function ProfileScreen() {
                 marginRight: 16,
                 borderWidth: 1,
                 borderColor: COLORS.primary[100],
+                overflow: 'hidden',
               }}
             >
-              <User size={30} color={COLORS.primary[600]} />
+              {avatarUri && !avatarLoadError ? (
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={{ width: 60, height: 60 }}
+                  onError={() => setAvatarLoadError(true)}
+                />
+              ) : (
+                <User size={30} color={COLORS.primary[600]} />
+              )}
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 18, fontWeight: 'bold', color: COLORS.slate[900] }}>

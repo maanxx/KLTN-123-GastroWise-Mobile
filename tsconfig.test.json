@@ -24,6 +24,13 @@
     "src/lib/api/warmup.ts",
     "src/lib/api/planning.ts",
     "src/store/authStore.ts",
-    "src/lib/restaurant/display.ts"
+    "src/lib/restaurant/display.ts",
+    "src/lib/restaurant/explore.ts",
+    "src/lib/restaurant/favorites.ts",
+    "src/lib/nutrition/aiImageSearch.ts",
+    "src/lib/nutrition/nutritionContract.ts",
+    "src/lib/nutrition/nutritionApi.ts",
+    "src/lib/tasteDna/tasteDnaForm.ts",
+    "src/lib/media/avatarUpload.ts"
   ]
 }

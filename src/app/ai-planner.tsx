@@ -40,20 +40,39 @@ const MODE_OPTIONS = [
   { mode: 'walking', label: '🚶 Đi bộ', desc: 'Dạo phố ẩm thực' },
 ];
 
+const CUISINE_PREFS = ['Món Việt', 'Lẩu & Nướng', 'Hải sản', 'Đồ chay', 'Cafe & Trà sữa', 'Món Á/Âu'];
+const DIETARY_PREFS = ['Không cay', 'Ít đường', 'Thuần chay', 'Không hải sản'];
+
 export default function AiPlannerScreen() {
   const router = useRouter();
-  const { initialPrompt } = useLocalSearchParams<{ initialPrompt?: string }>();
+  const { initialPrompt, district, budget: budgetParam } = useLocalSearchParams<{
+    initialPrompt?: string;
+    district?: string;
+    budget?: string;
+  }>();
 
-  const [prompt, setPrompt] = useState(initialPrompt || 'Lẩu nướng & trà sữa ở Gò Vấp');
-  const [budget, setBudget] = useState(300000);
+  const parsedBudget = Number(budgetParam);
+  const [prompt, setPrompt] = useState(
+    initialPrompt || (district ? `Food tour ẩm thực tại ${district}` : 'Lẩu nướng & trà sữa ở Gò Vấp'),
+  );
+  const [budget, setBudget] = useState(
+    Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : 300000,
+  );
+  const [selectedCuisines, setSelectedCuisines] = useState<string[]>([]);
+  const [selectedDietary, setSelectedDietary] = useState<string[]>([]);
   const [selectedStops, setSelectedStops] = useState(3);
   const [routingMode, setRoutingMode] = useState('motorbike');
   const [selectedTime, setSelectedTime] = useState(TIME_OPTIONS[2].label);
-  const [startLocation, setStartLocation] = useState('Gò Vấp, TP. Hồ Chí Minh');
+  const [startLocation, setStartLocation] = useState(district || 'Gò Vấp, TP. Hồ Chí Minh');
   const [isLoading, setIsLoading] = useState(false);
   const [isWakingPlanning, setIsWakingPlanning] = useState(false);
 
+  const toggleItem = (list: string[], setList: (v: string[]) => void, item: string) => {
+    setList(list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+  };
+
   const handleGenerateItinerary = async () => {
+    if (isLoading) return;
     if (!prompt.trim()) {
       Alert.alert('Thông báo', 'Vui lòng nhập mong muốn hoặc món ăn bạn tìm kiếm!');
       return;
@@ -84,6 +103,8 @@ export default function AiPlannerScreen() {
         selectedStops,
         routingMode,
         selectedTimeLabel: selectedTime,
+        cuisines: selectedCuisines,
+        dietaryRestrictions: selectedDietary,
       });
 
       const res: any = await apiClient.post('/itineraries/generate', payload);
@@ -184,6 +205,65 @@ export default function AiPlannerScreen() {
               onChangeText={setPrompt}
               multiline
             />
+
+            {/* Optional Cuisine & Dietary Preferences (Web PreferenceWizard parity) */}
+            <View style={{ marginTop: 12 }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.slate[600], marginBottom: 6 }}>
+                Ẩm thực ưu tiên (tùy chọn):
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {CUISINE_PREFS.map((c) => {
+                  const active = selectedCuisines.includes(c);
+                  return (
+                    <TouchableOpacity
+                      key={c}
+                      onPress={() => toggleItem(selectedCuisines, setSelectedCuisines, c)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 16,
+                        borderWidth: 1,
+                        borderColor: active ? COLORS.primary[600] : COLORS.slate[200],
+                        backgroundColor: active ? COLORS.primary[600] : '#ffffff',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#ffffff' : COLORS.slate[700] }}>
+                        {c}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={{ marginTop: 10 }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.slate[600], marginBottom: 6 }}>
+                Chế độ ăn / Lưu ý (tùy chọn):
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {DIETARY_PREFS.map((d) => {
+                  const active = selectedDietary.includes(d);
+                  return (
+                    <TouchableOpacity
+                      key={d}
+                      onPress={() => toggleItem(selectedDietary, setSelectedDietary, d)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 16,
+                        borderWidth: 1,
+                        borderColor: active ? '#f97316' : COLORS.slate[200],
+                        backgroundColor: active ? '#fff7ed' : '#ffffff',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#c2410c' : COLORS.slate[700] }}>
+                        {d}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
           </View>
 
           {/* Section 2: Stop Count Selector (TASK-BIZ-02-01) */}

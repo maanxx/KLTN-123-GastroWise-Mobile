@@ -9,13 +9,20 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, User, Phone, Mail, Camera, CheckCircle2 } from 'lucide-react-native';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../lib/api/client';
 import { getStorageItem } from '../../lib/storage/authStorage';
-import { COLORS, STORAGE_KEYS } from '../../constants';
+import { pickImageFromLibrary } from '../../lib/media/imagePicker';
+import {
+  parseAvatarUploadResponse,
+  resolveAvatarUrl,
+  validateAvatarAsset,
+} from '../../lib/media/avatarUpload';
+import { API_BASE_URL, COLORS, STORAGE_KEYS } from '../../constants';
 
 export default function EditProfileScreen() {
   const router = useRouter();
@@ -25,6 +32,91 @@ export default function EditProfileScreen() {
   const [phone, setPhone] = useState(user?.phone || '');
   const [email] = useState(user?.email || '');
   const [isLoading, setIsLoading] = useState(false);
+
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarStatus, setAvatarStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null,
+  );
+
+  const currentAvatarUri =
+    previewUri ?? resolveAvatarUrl(user?.avatar || user?.picture, API_BASE_URL);
+
+  const handlePickAndUploadAvatar = async () => {
+    if (isUploadingAvatar) return;
+    setAvatarStatus(null);
+
+    const picked = await pickImageFromLibrary();
+    if (picked.status === 'cancelled') return;
+    if (picked.status === 'denied' || picked.status === 'error') {
+      setAvatarStatus({ type: 'error', text: picked.message });
+      return;
+    }
+
+    const validationError = validateAvatarAsset(picked.asset);
+    if (validationError) {
+      setAvatarStatus({ type: 'error', text: validationError });
+      return;
+    }
+
+    setPreviewUri(picked.asset.uri);
+    setIsUploadingAvatar(true);
+
+    try {
+      const formData = new FormData();
+      if (Platform.OS === 'web') {
+        const blobRes = await fetch(picked.asset.uri);
+        const blob = await blobRes.blob();
+        formData.append('file', blob, picked.asset.fileName);
+      } else {
+        formData.append('file', {
+          uri: picked.asset.uri,
+          name: picked.asset.fileName,
+          type: picked.asset.mimeType,
+        } as any);
+      }
+
+      const res = await apiClient.post('/auth/avatar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        transformRequest: (data) => data,
+      });
+
+      const returnedUrl = parseAvatarUploadResponse(res);
+      if (!returnedUrl) {
+        setAvatarStatus({
+          type: 'error',
+          text: 'Máy chủ không trả về đường dẫn ảnh đại diện hợp lệ.',
+        });
+        setPreviewUri(null);
+        return;
+      }
+
+      if (user) {
+        const token = await getStorageItem(STORAGE_KEYS.ACCESS_TOKEN);
+        if (token) {
+          await useAuthStore.getState().setAuth(
+            { ...user, avatar: returnedUrl, picture: returnedUrl },
+            token,
+          );
+        }
+      }
+
+      setPreviewUri(null);
+      setAvatarStatus({ type: 'success', text: 'Ảnh đại diện đã được cập nhật!' });
+    } catch (err: any) {
+      setPreviewUri(null);
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể tải ảnh đại diện lên lúc này.';
+      setAvatarStatus({
+        type: 'error',
+        text: typeof msg === 'string' ? msg : 'Tải ảnh đại diện thất bại.',
+      });
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   const handleSaveProfile = async () => {
     if (!name.trim()) {
@@ -96,28 +188,51 @@ export default function EditProfileScreen() {
             <View style={{ position: 'relative' }}>
               <View
                 style={{
-                  width: 90,
-                  height: 90,
-                  borderRadius: 45,
+                  width: 96,
+                  height: 96,
+                  borderRadius: 48,
                   backgroundColor: COLORS.primary[100],
                   alignItems: 'center',
                   justifyContent: 'center',
                   borderWidth: 2,
                   borderColor: COLORS.primary[600],
+                  overflow: 'hidden',
                 }}
               >
-                <User size={46} color={COLORS.primary[700]} />
+                {currentAvatarUri ? (
+                  <Image source={{ uri: currentAvatarUri }} style={{ width: 96, height: 96 }} />
+                ) : (
+                  <User size={46} color={COLORS.primary[700]} />
+                )}
+                {isUploadingAvatar && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      left: 0,
+                      backgroundColor: 'rgba(15, 23, 42, 0.45)',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  </View>
+                )}
               </View>
 
               <TouchableOpacity
+                onPress={() => void handlePickAndUploadAvatar()}
+                disabled={isUploadingAvatar}
                 style={{
                   position: 'absolute',
                   bottom: 0,
                   right: 0,
                   backgroundColor: COLORS.slate[900],
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
                   alignItems: 'center',
                   justifyContent: 'center',
                   borderWidth: 2,
@@ -128,8 +243,21 @@ export default function EditProfileScreen() {
               </TouchableOpacity>
             </View>
             <Text style={{ fontSize: 12, color: COLORS.slate[500], marginTop: 10 }}>
-              Chạm vào biểu tượng camera để đổi ảnh đại diện
+              Chạm vào biểu tượng camera để đổi ảnh đại diện (tối đa 5MB)
             </Text>
+            {avatarStatus && (
+              <Text
+                style={{
+                  marginTop: 6,
+                  fontSize: 12,
+                  fontWeight: '600',
+                  color: avatarStatus.type === 'success' ? COLORS.primary[700] : '#e11d48',
+                  textAlign: 'center',
+                }}
+              >
+                {avatarStatus.text}
+              </Text>
+            )}
           </View>
 
           {/* Form Fields */}

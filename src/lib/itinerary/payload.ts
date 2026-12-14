@@ -17,6 +17,8 @@ export function buildMobileItineraryPayload(params: {
   selectedStops: number;
   routingMode: string;
   selectedTimeLabel: string;
+  cuisines?: string[];
+  dietaryRestrictions?: string[];
   lat?: number;
   lng?: number;
 }) {
@@ -24,8 +26,16 @@ export function buildMobileItineraryPayload(params: {
     MOBILE_TIME_OPTIONS.find((t) => t.label === params.selectedTimeLabel) ??
     MOBILE_TIME_OPTIONS[2];
 
+  const promptParts = [params.prompt.trim()];
+  if (params.cuisines && params.cuisines.length > 0) {
+    promptParts.push(`Ẩm thực: ${params.cuisines.join(', ')}`);
+  }
+  if (params.dietaryRestrictions && params.dietaryRestrictions.length > 0) {
+    promptParts.push(`Chế độ ăn: ${params.dietaryRestrictions.join(', ')}`);
+  }
+
   return {
-    prompt: params.prompt.trim(),
+    prompt: promptParts.filter(Boolean).join(' • '),
     budget: params.budget,
     start_time: slot.start_time,
     end_time: slot.end_time,
