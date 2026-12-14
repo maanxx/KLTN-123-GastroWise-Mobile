@@ -41,6 +41,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../lib/api/client';
 import { fetchItineraryDetail as requestItineraryDetail, withPlanningReady } from '../../lib/api/planning';
+import {
+  formatItineraryDistanceKm,
+  formatItineraryDurationMins,
+} from '../../lib/itinerary/payload';
 import { COLORS } from '../../constants';
 
 export default function ItineraryDetailScreen() {
@@ -477,17 +481,27 @@ export default function ItineraryDetailScreen() {
               </Text>
             </View>
 
-            <View style={{ backgroundColor: COLORS.slate[100], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
-              <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.slate[800] }}>
-                {itinerary?.routing_mode === 'walking' ? '🚶 Đi bộ' : itinerary?.routing_mode === 'car' ? '🚗 Ô tô' : '🛵 Xe máy'}
-                {typeof itinerary?.total_distance_km === 'number' && Number.isFinite(itinerary.total_distance_km)
-                  ? ` • ${itinerary.total_distance_km} km`
-                  : ''}
-                {typeof itinerary?.total_duration_mins === 'number' && Number.isFinite(itinerary.total_duration_mins)
-                  ? ` (~${itinerary.total_duration_mins}p)`
-                  : ''}
-              </Text>
-            </View>
+            {(() => {
+              const modeLabel =
+                itinerary?.routing_mode === 'walking'
+                  ? '🚶 Đi bộ'
+                  : itinerary?.routing_mode === 'car'
+                    ? '🚗 Ô tô'
+                    : itinerary?.routing_mode === 'motorbike'
+                      ? '🛵 Xe máy'
+                      : null;
+              const distanceLabel = formatItineraryDistanceKm(itinerary?.total_distance_km);
+              const durationLabel = formatItineraryDurationMins(itinerary?.total_duration_mins);
+              if (!modeLabel && !distanceLabel && !durationLabel) return null;
+              return (
+                <View style={{ backgroundColor: COLORS.slate[100], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.slate[800] }}>
+                    {[modeLabel, distanceLabel].filter(Boolean).join(' • ')}
+                    {durationLabel ? `${modeLabel || distanceLabel ? ' ' : ''}(~${durationLabel})` : ''}
+                  </Text>
+                </View>
+              );
+            })()}
 
             {typeof (itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg) === 'number' &&
             Number.isFinite(itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg) &&
@@ -770,7 +784,23 @@ export default function ItineraryDetailScreen() {
             Quản Lý Lộ Trình
           </Text>
 
-          {itinerary?.status !== 'completed' && (
+          {itinerary?.status === 'cancelled' && (
+            <View
+              style={{
+                backgroundColor: COLORS.slate[100],
+                paddingVertical: 10,
+                paddingHorizontal: 12,
+                borderRadius: 10,
+                marginBottom: 10,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.slate[600], textAlign: 'center' }}>
+                Lộ trình đã được hủy trước đây
+              </Text>
+            </View>
+          )}
+
+          {itinerary?.status !== 'completed' && itinerary?.status !== 'cancelled' && (
             <TouchableOpacity
               onPress={() => handleUpdateStatus('completed')}
               style={{

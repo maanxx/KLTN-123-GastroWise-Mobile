@@ -17,6 +17,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   MapPin,
+  Minus,
+  Plus,
   RefreshCw,
   Sparkles,
 } from 'lucide-react-native';
@@ -24,17 +26,16 @@ import { COLORS } from '../constants';
 import { apiClient } from '../lib/api/client';
 import { ensurePlanningReady } from '../lib/api/warmup';
 import {
+  BUDGET_STEP_VND,
+  DEFAULT_BUDGET_VND,
+  MIN_BUDGET_VND,
   buildMobileItineraryPayload,
+  formatBudgetVnd,
+  parseBudgetInput,
+  stepBudgetValue,
   MOBILE_TIME_OPTIONS as TIME_OPTIONS,
 } from '../lib/itinerary/payload';
 import { requestCurrentUserLocation } from '../lib/location/userLocation';
-
-const BUDGET_OPTIONS = [
-  { label: '150.000đ', value: 150000 },
-  { label: '300.000đ', value: 300000 },
-  { label: '500.000đ', value: 500000 },
-  { label: '1.000.000đ', value: 1000000 },
-];
 
 const STOP_OPTIONS = [
   { count: 2, label: '2 Chặng', desc: 'Ăn nhanh gọn' },
@@ -66,12 +67,12 @@ export default function AiPlannerScreen() {
     budget?: string;
   }>();
 
-  const parsedBudget = Number(budgetParam);
   const initialBudget =
-    Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget) : 300000;
+    (typeof budgetParam === 'string' ? parseBudgetInput(budgetParam) : null) ?? DEFAULT_BUDGET_VND;
 
   const [prompt, setPrompt] = useState(initialPrompt || '');
-  const [budget, setBudget] = useState(initialBudget);
+  const [budgetText, setBudgetText] = useState(String(initialBudget));
+  const parsedBudget = parseBudgetInput(budgetText);
   const [selectedCuisines, setSelectedCuisines] = useState<string[]>([]);
   const [selectedDietary, setSelectedDietary] = useState<string[]>([]);
   const [selectedStops, setSelectedStops] = useState(3);
@@ -128,11 +129,20 @@ export default function AiPlannerScreen() {
     }
   };
 
+  const handleStepBudget = (delta: 1 | -1) => {
+    if (isLoading) return;
+    const next = stepBudgetValue(parsedBudget, delta);
+    setBudgetText(String(next));
+  };
+
   const handleGenerateItinerary = async () => {
     if (isLoading) return;
 
-    if (!Number.isFinite(budget) || budget <= 0) {
-      Alert.alert('Ngân sách không hợp lệ', 'Vui lòng chọn mức ngân sách dự kiến.');
+    if (parsedBudget === null) {
+      Alert.alert(
+        'Ngân sách không hợp lệ',
+        `Vui lòng nhập ngân sách là số nguyên dương (tối thiểu ${formatBudgetVnd(MIN_BUDGET_VND)}).`,
+      );
       return;
     }
 
@@ -168,7 +178,7 @@ export default function AiPlannerScreen() {
 
       const payload = buildMobileItineraryPayload({
         prompt,
-        budget,
+        budget: parsedBudget,
         selectedStops,
         routingMode,
         selectedTimeLabel: selectedTime,
@@ -373,43 +383,110 @@ export default function AiPlannerScreen() {
             </View>
           </View>
 
-          {/* Section 2: Budget Selector */}
+          {/* Section 2: Flexible Budget Stepper & Direct Input */}
           <View style={{ marginBottom: 20 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900] }}>
                 💵 2. Ngân sách dự kiến
               </Text>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.primary[700] }}>
-                {budget.toLocaleString('vi-VN')}đ
+              <Text
+                style={{
+                  fontSize: 14,
+                  fontWeight: 'bold',
+                  color: parsedBudget !== null ? COLORS.primary[700] : '#e11d48',
+                }}
+              >
+                {parsedBudget !== null ? formatBudgetVnd(parsedBudget) : 'Chưa hợp lệ'}
               </Text>
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {BUDGET_OPTIONS.map((opt) => (
-                <TouchableOpacity
-                  key={opt.value}
-                  onPress={() => setBudget(opt.value)}
+
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: '#ffffff',
+                borderRadius: 14,
+                padding: 8,
+                borderWidth: 1,
+                borderColor: parsedBudget !== null ? COLORS.slate[200] : '#fda4af',
+                gap: 8,
+              }}
+            >
+              <TouchableOpacity
+                onPress={() => handleStepBudget(-1)}
+                disabled={isLoading || (parsedBudget !== null && parsedBudget <= MIN_BUDGET_VND)}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor:
+                    isLoading || (parsedBudget !== null && parsedBudget <= MIN_BUDGET_VND)
+                      ? COLORS.slate[100]
+                      : COLORS.slate[900],
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Minus
+                  size={18}
+                  color={
+                    isLoading || (parsedBudget !== null && parsedBudget <= MIN_BUDGET_VND)
+                      ? COLORS.slate[400]
+                      : '#ffffff'
+                  }
+                />
+              </TouchableOpacity>
+
+              <View
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: COLORS.slate[50],
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  height: 44,
+                }}
+              >
+                <TextInput
                   style={{
-                    width: '48%',
-                    paddingVertical: 13,
-                    borderRadius: 12,
-                    alignItems: 'center',
-                    backgroundColor: budget === opt.value ? COLORS.primary[50] : '#ffffff',
-                    borderWidth: 1.5,
-                    borderColor: budget === opt.value ? COLORS.primary[600] : COLORS.slate[200],
+                    flex: 1,
+                    fontSize: 16,
+                    fontWeight: 'bold',
+                    color: COLORS.slate[900],
+                    textAlign: 'center',
                   }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 'bold',
-                      color: budget === opt.value ? COLORS.primary[700] : COLORS.slate[700],
-                    }}
-                  >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                  keyboardType="number-pad"
+                  value={budgetText}
+                  onChangeText={setBudgetText}
+                  editable={!isLoading}
+                  placeholder="Nhập số tiền..."
+                  placeholderTextColor={COLORS.slate[400]}
+                />
+                <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.slate[500], marginLeft: 6 }}>
+                  VNĐ
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => handleStepBudget(1)}
+                disabled={isLoading}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: isLoading ? COLORS.slate[100] : COLORS.primary[600],
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Plus size={18} color={isLoading ? COLORS.slate[400] : '#ffffff'} />
+              </TouchableOpacity>
             </View>
+
+            <Text style={{ fontSize: 11, color: COLORS.slate[500], marginTop: 6 }}>
+              Mỗi lần nhấn +/− thay đổi {formatBudgetVnd(BUDGET_STEP_VND)} • Tối thiểu {formatBudgetVnd(MIN_BUDGET_VND)}
+            </Text>
           </View>
 
           {/* Section 3: Stop Count */}

@@ -429,4 +429,50 @@ test('No hardcoded demo dishes, fake notifications, or hardcoded coords in updat
   assert.ok(itineraryDetailSrc.includes('Quản Lý Lộ Trình'));
   assert.ok(itineraryDetailSrc.includes('Đánh Dấu Đã Hoàn Thành'));
   assert.ok(itineraryDetailSrc.includes('Xóa Vĩnh Viễn Lộ Trình'));
+  assert.ok(itineraryDetailSrc.includes('Lộ trình đã được hủy trước đây'));
+  assert.ok(itineraryDetailSrc.includes("itinerary?.status !== 'completed' && itinerary?.status !== 'cancelled'"));
+});
+
+test('Itinerary distance & duration formatters reject negative, NaN, Infinity, missing and accept 0', () => {
+  assert.equal(itinerary.formatItineraryDistanceKm(0), '0 km');
+  assert.equal(itinerary.formatItineraryDistanceKm(4.2), '4.2 km');
+  assert.equal(itinerary.formatItineraryDistanceKm(-1), null);
+  assert.equal(itinerary.formatItineraryDistanceKm(Number.NaN), null);
+  assert.equal(itinerary.formatItineraryDistanceKm(Number.POSITIVE_INFINITY), null);
+  assert.equal(itinerary.formatItineraryDistanceKm(undefined), null);
+  assert.equal(itinerary.formatItineraryDistanceKm(null), null);
+
+  assert.equal(itinerary.formatItineraryDurationMins(0), '0p');
+  assert.equal(itinerary.formatItineraryDurationMins(45), '45p');
+  assert.equal(itinerary.formatItineraryDurationMins(-5), null);
+  assert.equal(itinerary.formatItineraryDurationMins(Number.NaN), null);
+  assert.equal(itinerary.formatItineraryDurationMins(Number.NEGATIVE_INFINITY), null);
+  assert.equal(itinerary.formatItineraryDurationMins(undefined), null);
+});
+
+test('Flexible budget stepper & direct input validate VND integers and enforce 50.000đ minimum', () => {
+  assert.equal(itinerary.DEFAULT_BUDGET_VND, 300000);
+  assert.equal(itinerary.MIN_BUDGET_VND, 50000);
+  assert.equal(itinerary.stepBudgetValue(300000, 1), 350000);
+  assert.equal(itinerary.stepBudgetValue(300000, -1), 250000);
+  assert.equal(itinerary.stepBudgetValue(50000, -1), 50000);
+
+  assert.equal(itinerary.parseBudgetInput('450000'), 450000);
+  assert.equal(itinerary.parseBudgetInput('750.000'), 750000);
+  assert.equal(itinerary.parseBudgetInput(''), null);
+  assert.equal(itinerary.parseBudgetInput('abc'), null);
+  assert.equal(itinerary.parseBudgetInput('-100000'), null);
+  assert.equal(itinerary.parseBudgetInput('10000'), null);
+
+  assert.throws(
+    () =>
+      itinerary.buildMobileItineraryPayload({
+        prompt: 'test',
+        budget: 0,
+        selectedStops: 3,
+        routingMode: 'motorbike',
+        selectedTimeLabel: 'Buổi Tối (18:00 - 21:30)',
+      }),
+    /Ngân sách không hợp lệ/,
+  );
 });
