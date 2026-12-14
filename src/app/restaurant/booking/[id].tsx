@@ -1,18 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   TextInput,
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Linking,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Calendar, Clock, Users, FileText, CheckCircle2 } from 'lucide-react-native';
+import { ArrowLeft, Calendar, Clock, Users, FileText, CheckCircle2, Phone } from 'lucide-react-native';
 import { apiClient } from '../../../lib/api/client';
+import { getRestaurantPhone, type RestaurantPhone } from '../../../lib/restaurant/display';
 import { COLORS } from '../../../constants';
 
 const TIME_SLOTS = ['11:00', '11:30', '12:00', '12:30', '18:00', '18:30', '19:00', '19:30', '20:00'];
@@ -25,7 +26,25 @@ export default function ReservationBookingScreen() {
   const [selectedTime, setSelectedTime] = useState('18:30');
   const [guestCount, setGuestCount] = useState(2);
   const [specialRequest, setSpecialRequest] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [phoneInfo, setPhoneInfo] = useState<RestaurantPhone | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    (async () => {
+      try {
+        const res: any = await apiClient.get(`/restaurants/${id}`);
+        if (active && res) {
+          setPhoneInfo(getRestaurantPhone(res));
+        }
+      } catch {
+        // Ignore; phone button only shown when valid phone is available
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const handleConfirmBooking = async () => {
     if (guestCount < 1) {
@@ -68,6 +87,45 @@ export default function ReservationBookingScreen() {
         </View>
 
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 100 }}>
+          {/* Honest Status Banner */}
+          <View
+            style={{
+              backgroundColor: '#fffbeb',
+              borderRadius: 14,
+              padding: 14,
+              marginBottom: 18,
+              borderWidth: 1,
+              borderColor: '#fde68a',
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#92400e' }}>
+              Đặt bàn trực tuyến chưa được kích hoạt
+            </Text>
+            <Text style={{ fontSize: 12, color: '#78350f', marginTop: 4, lineHeight: 18 }}>
+              Hệ thống chưa hỗ trợ đặt bàn trực tuyến qua ứng dụng. Bạn có thể liên hệ trực tiếp với nhà hàng nếu có số điện thoại.
+            </Text>
+            {phoneInfo && (
+              <TouchableOpacity
+                onPress={() => void Linking.openURL(`tel:${phoneInfo.dial}`)}
+                style={{
+                  marginTop: 10,
+                  alignSelf: 'flex-start',
+                  backgroundColor: COLORS.primary[600],
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                }}
+              >
+                <Phone size={14} color="#ffffff" style={{ marginRight: 6 }} />
+                <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 12 }}>
+                  Gọi ngay: {phoneInfo.display}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
           {/* Section 1: Select Date */}
           <View style={{ marginBottom: 24 }}>
             <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 12, flexDirection: 'row', alignItems: 'center' }}>
@@ -235,9 +293,8 @@ export default function ReservationBookingScreen() {
         >
           <TouchableOpacity
             onPress={handleConfirmBooking}
-            disabled={isLoading}
             style={{
-              backgroundColor: COLORS.primary[600],
+              backgroundColor: COLORS.slate[800],
               height: 52,
               borderRadius: 14,
               alignItems: 'center',
@@ -245,16 +302,10 @@ export default function ReservationBookingScreen() {
               flexDirection: 'row',
             }}
           >
-            {isLoading ? (
-              <ActivityIndicator color="#ffffff" />
-            ) : (
-              <>
-                <CheckCircle2 size={20} color="#ffffff" style={{ marginRight: 8 }} />
-                <Text style={{ color: '#ffffff', fontSize: 16, fontWeight: 'bold' }}>
-                  XÁC NHẬN ĐẶT BÀN
-                </Text>
-              </>
-            )}
+            <CheckCircle2 size={20} color="#ffffff" style={{ marginRight: 8 }} />
+            <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: 'bold' }}>
+              ĐẶT BÀN TRỰC TUYẾN (CHƯA HỖ TRỢ)
+            </Text>
           </TouchableOpacity>
         </View>
       </View>

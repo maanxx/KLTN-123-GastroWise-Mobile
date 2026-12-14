@@ -15,6 +15,7 @@ import {
   Calendar, Flame, Compass, ChevronRight
 } from 'lucide-react-native';
 import { apiClient } from '../lib/api/client';
+import { requestCurrentUserLocation } from '../lib/location/userLocation';
 import { tracker } from '../lib/analytics/tracker';
 import { COLORS } from '../constants';
 import { RestaurantImage } from '../components/RestaurantImage';
@@ -99,12 +100,18 @@ export default function AIAssistantScreen() {
         metadata: { source: 'ai_copilot' },
       });
 
-      // Gọi Backend AI Copilot NLU endpoint qua Gateway
-      const res: any = await apiClient.post('/restaurants/chat', {
+      // Chỉ gửi tọa độ nếu thiết bị có vị trí hợp lệ và người dùng đã cấp quyền
+      const locationResult = await requestCurrentUserLocation();
+      const chatPayload: Record<string, string> = {
         message: query.trim(),
-        userLat: '10.7769',
-        userLon: '106.7009',
-      });
+      };
+      if (locationResult.status === 'granted') {
+        chatPayload.userLat = String(locationResult.coords.lat);
+        chatPayload.userLon = String(locationResult.coords.lon);
+      }
+
+      // Gọi Backend AI Copilot NLU endpoint qua Gateway
+      const res: any = await apiClient.post('/restaurants/chat', chatPayload);
 
       const aiReplyText = res?.reply || res?.reply_text;
       if (!aiReplyText) {
@@ -152,7 +159,10 @@ export default function AIAssistantScreen() {
     } else if (card.action === 'open_ai_nutri') {
       router.push('/ai-nutri');
     } else if (card.action === 'open_explore_nearby') {
-      router.push('/(tabs)/explore');
+      router.push({
+        pathname: '/(tabs)/explore',
+        params: { filter: 'nearby' },
+      });
     } else if (card.action === 'open_explore_search') {
       router.push({
         pathname: '/(tabs)/explore',

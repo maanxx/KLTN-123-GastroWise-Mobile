@@ -225,12 +225,18 @@ export default function ItinerariesScreen() {
               </View>
 
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.emerald[50], paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
-                  <Leaf size={12} color={COLORS.emerald[600]} style={{ marginRight: 4 }} />
-                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: COLORS.emerald[700] }}>
-                    Giảm ~1.5kg CO2
-                  </Text>
-                </View>
+                {typeof (item.co2SavedKg ?? item.co2_saved_kg) === 'number' &&
+                Number.isFinite(item.co2SavedKg ?? item.co2_saved_kg) &&
+                (item.co2SavedKg ?? item.co2_saved_kg) > 0 ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.emerald[50], paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
+                    <Leaf size={12} color={COLORS.emerald[600]} style={{ marginRight: 4 }} />
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: COLORS.emerald[700] }}>
+                      Giảm ~{item.co2SavedKg ?? item.co2_saved_kg}kg CO2
+                    </Text>
+                  </View>
+                ) : (
+                  <View />
+                )}
 
                 {item.budget ? (
                   <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.primary[600] }}>

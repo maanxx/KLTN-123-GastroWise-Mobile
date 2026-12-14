@@ -32,7 +32,6 @@ import {
   QrCode,
   Trash2,
   CheckCircle,
-  Ban,
   ChevronUp,
   ChevronDown,
   PlusCircle,
@@ -42,6 +41,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiClient } from '../../lib/api/client';
 import { fetchItineraryDetail as requestItineraryDetail, withPlanningReady } from '../../lib/api/planning';
+import {
+  formatItineraryDistanceKm,
+  formatItineraryDurationMins,
+} from '../../lib/itinerary/payload';
 import { COLORS } from '../../constants';
 
 export default function ItineraryDetailScreen() {
@@ -277,13 +280,13 @@ export default function ItineraryDetailScreen() {
     );
   };
 
-  const handleUpdateStatus = async (newStatus: 'completed' | 'cancelled' | 'confirmed') => {
+  const handleUpdateStatus = async (newStatus: 'completed' | 'confirmed') => {
     try {
       setIsActionLoading(true);
       await withPlanningReady(() => apiClient.patch(`/itineraries/${id}`, { status: newStatus }));
       setItinerary((prev: any) => ({ ...prev, status: newStatus }));
       setIsActionLoading(false);
-      const statusText = newStatus === 'completed' ? 'Hoàn thành' : newStatus === 'cancelled' ? 'Hủy' : 'Xác nhận';
+      const statusText = newStatus === 'completed' ? 'Hoàn thành' : 'Xác nhận';
       Alert.alert('Thành Công! 🎉', `Đã cập nhật trạng thái lộ trình: ${statusText}!`);
     } catch (e: any) {
       setIsActionLoading(false);
@@ -478,18 +481,38 @@ export default function ItineraryDetailScreen() {
               </Text>
             </View>
 
-            <View style={{ backgroundColor: COLORS.slate[100], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
-              <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.slate[800] }}>
-                {itinerary?.routing_mode === 'walking' ? '🚶 Đi bộ' : itinerary?.routing_mode === 'car' ? '🚗 Ô tô' : '🛵 Xe máy'} • {itinerary?.total_distance_km || 0} km (~{itinerary?.total_duration_mins || 120}p)
-              </Text>
-            </View>
+            {(() => {
+              const modeLabel =
+                itinerary?.routing_mode === 'walking'
+                  ? '🚶 Đi bộ'
+                  : itinerary?.routing_mode === 'car'
+                    ? '🚗 Ô tô'
+                    : itinerary?.routing_mode === 'motorbike'
+                      ? '🛵 Xe máy'
+                      : null;
+              const distanceLabel = formatItineraryDistanceKm(itinerary?.total_distance_km);
+              const durationLabel = formatItineraryDurationMins(itinerary?.total_duration_mins);
+              if (!modeLabel && !distanceLabel && !durationLabel) return null;
+              return (
+                <View style={{ backgroundColor: COLORS.slate[100], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.slate[800] }}>
+                    {[modeLabel, distanceLabel].filter(Boolean).join(' • ')}
+                    {durationLabel ? `${modeLabel || distanceLabel ? ' ' : ''}(~${durationLabel})` : ''}
+                  </Text>
+                </View>
+              );
+            })()}
 
-            <View style={{ backgroundColor: COLORS.emerald[50], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, flexDirection: 'row', alignItems: 'center' }}>
-              <Leaf size={12} color={COLORS.emerald[600]} style={{ marginRight: 4 }} />
-              <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.emerald[700] }}>
-                Tiết kiệm ~{itinerary?.co2SavedKg || 1.5}kg CO2
-              </Text>
-            </View>
+            {typeof (itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg) === 'number' &&
+            Number.isFinite(itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg) &&
+            (itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg) > 0 ? (
+              <View style={{ backgroundColor: COLORS.emerald[50], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, flexDirection: 'row', alignItems: 'center' }}>
+                <Leaf size={12} color={COLORS.emerald[600]} style={{ marginRight: 4 }} />
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.emerald[700] }}>
+                  Tiết kiệm ~{itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg}kg CO2
+                </Text>
+              </View>
+            ) : null}
 
             {itinerary?.optimizedBy && (
               <View style={{ backgroundColor: COLORS.primary[50], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
@@ -758,10 +781,26 @@ export default function ItineraryDetailScreen() {
           }}
         >
           <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 12 }}>
-            Trạng Thái Lộ Trình
+            Quản Lý Lộ Trình
           </Text>
 
-          {itinerary?.status !== 'completed' && (
+          {itinerary?.status === 'cancelled' && (
+            <View
+              style={{
+                backgroundColor: COLORS.slate[100],
+                paddingVertical: 10,
+                paddingHorizontal: 12,
+                borderRadius: 10,
+                marginBottom: 10,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '600', color: COLORS.slate[600], textAlign: 'center' }}>
+                Lộ trình đã được hủy trước đây
+              </Text>
+            </View>
+          )}
+
+          {itinerary?.status !== 'completed' && itinerary?.status !== 'cancelled' && (
             <TouchableOpacity
               onPress={() => handleUpdateStatus('completed')}
               style={{
@@ -777,26 +816,6 @@ export default function ItineraryDetailScreen() {
               <CheckCircle size={16} color="#ffffff" style={{ marginRight: 6 }} />
               <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 13 }}>
                 Đánh Dấu Đã Hoàn Thành Chuyến Đi
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          {itinerary?.status !== 'cancelled' && (
-            <TouchableOpacity
-              onPress={() => handleUpdateStatus('cancelled')}
-              style={{
-                backgroundColor: COLORS.slate[100],
-                paddingVertical: 12,
-                borderRadius: 12,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: 10,
-              }}
-            >
-              <Ban size={16} color={COLORS.rose[600]} style={{ marginRight: 6 }} />
-              <Text style={{ color: COLORS.rose[600], fontWeight: 'bold', fontSize: 13 }}>
-                Hủy Chuyến Đi Này
               </Text>
             </TouchableOpacity>
           )}

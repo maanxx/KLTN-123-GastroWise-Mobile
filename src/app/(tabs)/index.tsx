@@ -14,6 +14,7 @@ import { Search, MapPin, Flame, Sparkles, SlidersHorizontal, Bell } from 'lucide
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../lib/api/client';
+import { getOptionalUserLocationIfPermitted } from '../../lib/location/userLocation';
 import { tracker } from '../../lib/analytics/tracker';
 import { COLORS } from '../../constants';
 import { RestaurantImage } from '../../components/RestaurantImage';
@@ -47,19 +48,23 @@ export default function HomeScreen() {
   const [personalizedRestaurants, setPersonalizedRestaurants] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isPersonalizedLoading, setIsPersonalizedLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [weatherData, setWeatherData] = useState<any>(null);
 
   useEffect(() => {
-    loadAllData();
+    void loadAllData();
   }, []);
 
   const loadAllData = async () => {
+    const restaurantsPromise = fetchRestaurants();
+    const loc = await getOptionalUserLocationIfPermitted();
+    const coords = loc.status === 'granted' ? loc.coords : null;
     await Promise.all([
-      fetchRestaurants(),
-      fetchWeather(),
-      fetchPersonalized(),
+      restaurantsPromise,
+      fetchWeather(coords),
+      fetchPersonalized(coords),
     ]);
   };
 
@@ -69,27 +74,37 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const fetchWeather = async () => {
+  const fetchWeather = async (coords: { lat: number; lon: number } | null) => {
     try {
-      const res: any = await apiClient.get('/restaurants/weather-recommend');
-      if (res && res.weather) {
+      const params = coords ? { lat: String(coords.lat), lon: String(coords.lon) } : undefined;
+      const res: any = await apiClient.get('/restaurants/weather-recommend', { params });
+      if (
+        res?.weather &&
+        typeof res.weather.temperature === 'number' &&
+        Number.isFinite(res.weather.temperature)
+      ) {
         setWeatherData(res.weather);
+      } else {
+        setWeatherData(null);
       }
-    } catch (e) {
-      console.log('Lỗi lấy gợi ý thời tiết:', e);
+    } catch {
+      setWeatherData(null);
     }
   };
 
-  const fetchPersonalized = async () => {
+  const fetchPersonalized = async (coords: { lat: number; lon: number } | null) => {
     try {
       setIsPersonalizedLoading(true);
-      const res: any = await apiClient.get('/restaurants/recommended', {
-        params: { lat: 10.7769, lon: 106.7009, limit: 8 },
-      });
+      const params: Record<string, number> = { limit: 8 };
+      if (coords) {
+        params.lat = coords.lat;
+        params.lon = coords.lon;
+      }
+      const res: any = await apiClient.get('/restaurants/recommended', { params });
       const list = res?.data || (Array.isArray(res) ? res : []);
-      setPersonalizedRestaurants(list);
-    } catch (e) {
-      console.log('Lỗi lấy gợi ý cá nhân hóa Taste DNA:', e);
+      setPersonalizedRestaurants(Array.isArray(list) ? list : []);
+    } catch {
+      setPersonalizedRestaurants([]);
     } finally {
       setIsPersonalizedLoading(false);
     }
@@ -98,11 +113,13 @@ export default function HomeScreen() {
   const fetchRestaurants = async () => {
     try {
       setIsLoading(true);
+      setListError(null);
       const res: any = await apiClient.get('/restaurants');
       const data = Array.isArray(res) ? res : res?.data || [];
-      setRestaurants(data);
-    } catch (e) {
-      console.log('Lỗi lấy danh sách nhà hàng:', e);
+      setRestaurants(Array.isArray(data) ? data : []);
+    } catch (e: any) {
+      const msg = e?.response?.data?.message || e?.message || 'Không thể tải danh sách nhà hàng.';
+      setListError(typeof msg === 'string' ? msg : 'Không thể tải danh sách nhà hàng.');
     } finally {
       setIsLoading(false);
     }
@@ -144,7 +161,7 @@ export default function HomeScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
               <MapPin size={16} color={COLORS.primary[600]} style={{ marginRight: 4 }} />
               <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.slate[900] }}>
-                {weatherData?.city || 'Hồ Chí Minh'}
+                {weatherData?.city || 'Khám phá quanh bạn'}
               </Text>
             </View>
           </View>
@@ -242,20 +259,24 @@ export default function HomeScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* Dynamic Weather & Context Recommendation */}
-        <View style={{ marginHorizontal: 20, marginBottom: 20, padding: 14, backgroundColor: weatherData?.weather_type === 'rainy' ? '#e0f2fe' : '#fef3c7', borderRadius: 16, borderWidth: 1, borderColor: weatherData?.weather_type === 'rainy' ? '#bae6fd' : '#fde68a', flexDirection: 'row', alignItems: 'center' }}>
-          <Text style={{ fontSize: 24, marginRight: 12 }}>
-            {weatherData?.weather_type === 'rainy' ? '🌧️' : (weatherData?.weather_type === 'hot' ? '☀️' : '🌤️')}
-          </Text>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 13, fontWeight: 'bold', color: weatherData?.weather_type === 'rainy' ? '#0369a1' : '#b45309' }}>
-              {weatherData?.banner_title || 'Gợi Ý Theo Thời Tiết Nắng Nóng (32°C)'}
+        {/* Dynamic Weather & Context Recommendation (only when real weather data is returned) */}
+        {weatherData?.banner_title ? (
+          <View style={{ marginHorizontal: 20, marginBottom: 20, padding: 14, backgroundColor: weatherData.weather_type === 'rainy' ? '#e0f2fe' : '#fef3c7', borderRadius: 16, borderWidth: 1, borderColor: weatherData.weather_type === 'rainy' ? '#bae6fd' : '#fde68a', flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={{ fontSize: 24, marginRight: 12 }}>
+              {weatherData.weather_type === 'rainy' ? '🌧️' : (weatherData.weather_type === 'hot' ? '☀️' : '🌤️')}
             </Text>
-            <Text style={{ fontSize: 12, color: weatherData?.weather_type === 'rainy' ? '#075985' : '#92400e', marginTop: 2 }}>
-              {weatherData?.banner_desc || 'Nên dùng các món thanh mát: Trà sữa kem béo, Chè Thái, Phở cuốn & Hải sản tươi ngon.'}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: weatherData.weather_type === 'rainy' ? '#0369a1' : '#b45309' }}>
+                {weatherData.banner_title}
+              </Text>
+              {weatherData.banner_desc ? (
+                <Text style={{ fontSize: 12, color: weatherData.weather_type === 'rainy' ? '#075985' : '#92400e', marginTop: 2 }}>
+                  {weatherData.banner_desc}
+                </Text>
+              ) : null}
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {/* Category Horizontal Slider */}
         <View style={{ marginBottom: 20 }}>
@@ -411,6 +432,21 @@ export default function HomeScreen() {
 
           {isLoading ? (
             <ActivityIndicator size="large" color={COLORS.primary[600]} style={{ marginVertical: 30 }} />
+          ) : listError ? (
+            <View style={{ backgroundColor: '#fff1f2', borderRadius: 16, padding: 18, borderWidth: 1, borderColor: '#fecdd3', alignItems: 'center', marginBottom: 16 }}>
+              <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#9f1239' }}>Không tải được nhà hàng nổi bật</Text>
+              <Text style={{ fontSize: 12, color: '#be123c', marginTop: 4, textAlign: 'center' }}>{listError}</Text>
+              <TouchableOpacity
+                onPress={() => void fetchRestaurants()}
+                style={{ marginTop: 12, backgroundColor: '#e11d48', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 }}
+              >
+                <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 13 }}>Thử lại</Text>
+              </TouchableOpacity>
+            </View>
+          ) : restaurants.length === 0 ? (
+            <View style={{ backgroundColor: '#ffffff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: COLORS.slate[200], alignItems: 'center', marginBottom: 16 }}>
+              <Text style={{ fontSize: 13, color: COLORS.slate[600] }}>Chưa có nhà hàng nào được hiển thị.</Text>
+            </View>
           ) : (
             restaurants.slice(0, 6).map((item) => (
               <TouchableOpacity

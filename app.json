@@ -23,7 +23,20 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "GastroWise sử dụng vị trí của bạn để tìm nhà hàng ngon gần bạn."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "GastroWise cần quyền truy cập thư viện ảnh để nhận diện món ăn và cập nhật ảnh đại diện.",
+          "cameraPermission": "GastroWise cần quyền truy cập camera để chụp ảnh món ăn."
+        }
+      ]
     ],
     "extra": {
       "router": {

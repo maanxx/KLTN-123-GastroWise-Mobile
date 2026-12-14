@@ -326,6 +326,8 @@ describe('Mobile Registration, User Normalization, Itinerary, Expiry & Fail-Clos
       selectedStops: 4,
       routingMode: 'car',
       selectedTimeLabel: 'Buổi Tối (18:00 - 21:30)',
+      lat: 10.85,
+      lng: 106.77,
     });
 
     assert.deepEqual(payload, {
@@ -335,8 +337,8 @@ describe('Mobile Registration, User Normalization, Itinerary, Expiry & Fail-Clos
       end_time: '21:30',
       desired_stops: 4,
       routing_mode: 'car',
-      lat: 10.8354,
-      lng: 106.666,
+      lat: 10.85,
+      lng: 106.77,
     });
   });
 });

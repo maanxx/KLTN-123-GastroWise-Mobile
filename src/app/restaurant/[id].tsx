@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   Linking,
   Alert,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowLeft,
   Star,
@@ -53,11 +53,13 @@ export default function RestaurantDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [activeMenuTab, setActiveMenuTab] = useState('MAIN');
 
-  useEffect(() => {
-    if (id) {
-      fetchRestaurantDetail();
-    }
-  }, [id]);
+  useFocusEffect(
+    useCallback(() => {
+      if (id) {
+        void fetchRestaurantDetail();
+      }
+    }, [id]),
+  );
 
   const fetchRestaurantDetail = async () => {
     try {
