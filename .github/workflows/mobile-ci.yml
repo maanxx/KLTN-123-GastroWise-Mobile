@@ -96,7 +96,7 @@ jobs:
             exit 1
           fi
           echo "deps_state=drift" >> "$GITHUB_OUTPUT"
-          echo "::warning title=Expo SDK minor/patch drift (non-blocking, Q192)::Some packages are behind the versions the installed Expo SDK expects. See the job summary. Align them in a separate PR with a native build plan."
+          echo "::warning title=Expo SDK minor/patch drift - non-blocking (Q192)::Some packages are behind the versions the installed Expo SDK expects. See the job summary. Align them in a separate PR with a native build plan."
         shell: bash
 
       - name: Publish Expo Doctor summary
