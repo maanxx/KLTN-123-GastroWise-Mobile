@@ -28,8 +28,10 @@
    - Loại bỏ hashtag mẫu `['#quanngon', '#phucvutot', '#gastrowise_ai']` và sentiment fallback tự suy luận ở `review/[id].tsx`.
    - Gỡ nút `"Đính kèm hình ảnh món ăn (Tùy chọn)"` chưa có API upload thực tế (cùng import `Camera` không dùng).
    - Sửa nhãn đánh giá đủ 5 mức: `1/5★` (`Rất không hài lòng`), `2/5★` (`Không hài lòng`), `3/5★` (`Bình thường`), `4/5★` (`Rất tốt`), `5/5★` (`Tuyệt vời`).
-3. **Lộ trình AI (`src/app/(tabs)/itineraries.tsx`, `src/app/itinerary/[id].tsx`):**
-   - Loại bỏ chỉ số hardcode `Giảm ~1.5kg CO2`, `co2SavedKg || 1.5`, `total_duration_mins || 120` và `total_distance_km ?? 0` (`0 km` giả). Chỉ hiển thị khi Backend trả số liệu thực.
+3. **Lộ trình AI (`src/app/(tabs)/itineraries.tsx`, `src/app/itinerary/[id].tsx`, `src/app/ai-planner.tsx`, `src/lib/itinerary/payload.ts`):**
+   - **AI Planner UX:** Bỏ ô nhập địa chỉ thủ công và prompt mẫu `'Lẩu nướng & trà sữa ở Gò Vấp'`. Thay bằng khu vực **Điểm xuất phát của bạn** với nút `Lấy vị trí hiện tại` / `Cập nhật vị trí` (`requestCurrentUserLocation()` + reverse geocode khu vực tùy chọn); mục **Ngân sách dự kiến** chọn nhanh 4 mức VND; mục **Yêu cầu thêm (không bắt buộc)** cho phép để trống (tạo prompt trung lập `DEFAULT_NEUTRAL_ITINERARY_PROMPT` + ẩm thực/chế độ ăn ở tầng payload).
+   - **Chi tiết lộ trình:** Loại bỏ chỉ số hardcode `Giảm ~1.5kg CO2`, `co2SavedKg || 1.5`, `total_duration_mins || 120` và `total_distance_km ?? 0` (`0 km` giả). Chỉ hiển thị khi Backend trả số liệu thực.
+   - **Quản Lý Lộ Trình:** Đổi tiêu đề `Trạng Thái Lộ Trình` → `Quản Lý Lộ Trình`, loại bỏ nút `Hủy Chuyến Đi Này` (`PATCH status: 'cancelled'`) khỏi Mobile UI; giữ `Đánh Dấu Đã Hoàn Thành` và `Xóa Vĩnh Viễn Lộ Trình`. Dữ liệu lịch sử có `status: 'cancelled'` vẫn đọc/hiển thị an toàn.
 
 ## 3. Những nghiệp vụ đã hoàn thiện xuyên suốt PR #10
 - Khám phá nhà hàng có phân trang (`limit=16`), deduplicate, bộ lọc đồng bộ Web, và `expo-location` cho tìm kiếm gần bạn.

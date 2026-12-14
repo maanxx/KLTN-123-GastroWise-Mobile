@@ -327,38 +327,59 @@ test('Avatar upload persists picture via PATCH /auth/profile and keeps old state
   );
 });
 
-test('Itinerary payload has no hardcoded default coordinates and includes startLocation/cuisines/dietary', () => {
-  const withoutCoords = itinerary.buildMobileItineraryPayload({
-    prompt: 'Ăn tối Quận 1',
-    budget: 300000,
+test('Itinerary payload handles optional prompt, integer VND budget, cuisines/dietary, and strict GPS', () => {
+  const emptyPrompt = itinerary.buildMobileItineraryPayload({
+    prompt: '   ',
+    budget: 150000,
     selectedStops: 3,
     routingMode: 'motorbike',
     selectedTimeLabel: 'Buổi Tối (18:00 - 21:30)',
-    startLocation: 'Quận 1, TP.HCM',
+  });
+  assert.equal(emptyPrompt.prompt, itinerary.DEFAULT_NEUTRAL_ITINERARY_PROMPT);
+  assert.equal(emptyPrompt.budget, 150000);
+  assert.equal(Number.isInteger(emptyPrompt.budget), true);
+  assert.equal(emptyPrompt.lat, undefined);
+  assert.equal(emptyPrompt.lng, undefined);
+
+  const emptyPromptWithPrefs = itinerary.buildMobileItineraryPayload({
+    prompt: '',
+    budget: 500000,
+    selectedStops: 4,
+    routingMode: 'car',
+    selectedTimeLabel: 'Buổi Tối (18:00 - 21:30)',
     cuisines: ['Món Việt'],
     dietaryRestrictions: ['Không cay'],
-  });
-  assert.equal(withoutCoords.lat, undefined);
-  assert.equal(withoutCoords.lng, undefined);
-  assert.ok(withoutCoords.prompt.includes('Khu vực xuất phát: Quận 1, TP.HCM'));
-  assert.ok(withoutCoords.prompt.includes('Món Việt'));
-  assert.ok(withoutCoords.prompt.includes('Không cay'));
-
-  const withCoords = itinerary.buildMobileItineraryPayload({
-    prompt: 'Ăn tối Quận 1',
-    budget: 300000,
-    selectedStops: 3,
-    routingMode: 'motorbike',
-    selectedTimeLabel: 'Buổi Tối (18:00 - 21:30)',
     lat: 10.775,
     lng: 106.701,
   });
-  assert.equal(withCoords.lat, 10.775);
-  assert.equal(withCoords.lng, 106.701);
+  assert.ok(emptyPromptWithPrefs.prompt.startsWith(itinerary.DEFAULT_NEUTRAL_ITINERARY_PROMPT));
+  assert.ok(emptyPromptWithPrefs.prompt.includes('Ẩm thực: Món Việt'));
+  assert.ok(emptyPromptWithPrefs.prompt.includes('Chế độ ăn: Không cay'));
+  assert.equal(emptyPromptWithPrefs.lat, 10.775);
+  assert.equal(emptyPromptWithPrefs.lng, 106.701);
+
+  const customPrompt = itinerary.buildMobileItineraryPayload({
+    prompt: 'Ưu tiên quán địa phương yên tĩnh',
+    budget: 1000000,
+    selectedStops: 2,
+    routingMode: 'walking',
+    selectedTimeLabel: 'Buổi Trưa (11:00 - 13:30)',
+    lat: 10.78,
+    lng: 106.69,
+  });
+  assert.equal(customPrompt.prompt, 'Ưu tiên quán địa phương yên tĩnh');
+  assert.equal(customPrompt.budget, 1000000);
 
   const payloadSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/itinerary/payload.ts'), 'utf8');
   assert.equal(payloadSrc.includes('10.8354'), false);
   assert.equal(payloadSrc.includes('106.666'), false);
+
+  const plannerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/ai-planner.tsx'), 'utf8');
+  assert.equal(plannerSrc.includes('Lẩu nướng & trà sữa ở Gò Vấp'), false);
+  assert.ok(plannerSrc.includes('Lấy vị trí hiện tại'));
+  assert.ok(plannerSrc.includes('Đã xác định vị trí hiện tại'));
+  assert.ok(plannerSrc.includes('Cập nhật vị trí'));
+  assert.ok(plannerSrc.includes('Yêu cầu thêm (không bắt buộc)'));
 });
 
 test('No hardcoded demo dishes, fake notifications, or hardcoded coords in updated screens', () => {
@@ -403,4 +424,9 @@ test('No hardcoded demo dishes, fake notifications, or hardcoded coords in updat
   const itineraryDetailSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/itinerary/[id].tsx'), 'utf8');
   assert.equal(itineraryDetailSrc.includes('co2SavedKg || 1.5'), false);
   assert.equal(itineraryDetailSrc.includes('total_distance_km ?? 0'), false);
+  assert.equal(itineraryDetailSrc.includes('Hủy Chuyến Đi Này'), false);
+  assert.equal(itineraryDetailSrc.includes("handleUpdateStatus('cancelled')"), false);
+  assert.ok(itineraryDetailSrc.includes('Quản Lý Lộ Trình'));
+  assert.ok(itineraryDetailSrc.includes('Đánh Dấu Đã Hoàn Thành'));
+  assert.ok(itineraryDetailSrc.includes('Xóa Vĩnh Viễn Lộ Trình'));
 });

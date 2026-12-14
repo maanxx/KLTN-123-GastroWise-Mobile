@@ -83,7 +83,8 @@ Record **PASS / FAIL / BLOCKED** plus screenshot/log notes for each step during 
 - [ ] **E1. Open planner form:**
   - Open **Lộ Trình AI** tab (`/(tabs)/itineraries`) -> tap create button -> opens `/ai-planner`.
 - [ ] **E2. Configure constraints & generate:**
-  - Fill food tour prompt (or keep/edit default), select stop count (`selectedStops`), routing mode (`motorbike` / `walking` / `car`), budget, time window (`HH:MM`), and start location -> submit generation (`POST /api/v1/itineraries/generate`).
+  - Tap **Lấy vị trí hiện tại** (`requestCurrentUserLocation()`) -> verify `Đã xác định vị trí hiện tại` (or deny permission and verify clear retry message without sending POST).
+  - Select stop count (`selectedStops`), routing mode (`motorbike` / `walking` / `car`), budget preset (`150.000đ`..`1.000.000đ`), time window (`HH:MM`), and optionally leave **Yêu cầu thêm (không bắt buộc)** empty or enter custom text -> submit generation (`POST /api/v1/itineraries/generate`).
   - Verify loading state resolves to alert `Thành Công!` -> tap **Xem Lộ Trình** -> routes cleanly to `/itinerary/[id]`.
 
 ### Journey F — Itinerary Detail & Route Display (`/itinerary/[id]`)

@@ -11,6 +11,9 @@ export const MOBILE_TIME_OPTIONS: MobileTimeSlotOption[] = [
   { label: 'Cả Ngày (10:00 - 22:00)', start_time: '10:00', end_time: '22:00' },
 ];
 
+export const DEFAULT_NEUTRAL_ITINERARY_PROMPT =
+  'Lập lộ trình Food Tour phù hợp với vị trí xuất phát, ngân sách, thời gian và các tùy chọn đã chọn.';
+
 export function isValidItineraryCoordinatePair(lat: unknown, lng: unknown): boolean {
   if (typeof lat !== 'number' || typeof lng !== 'number') return false;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
@@ -19,12 +22,11 @@ export function isValidItineraryCoordinatePair(lat: unknown, lng: unknown): bool
 }
 
 export function buildMobileItineraryPayload(params: {
-  prompt: string;
+  prompt?: string;
   budget: number;
   selectedStops: number;
   routingMode: string;
   selectedTimeLabel: string;
-  startLocation?: string;
   cuisines?: string[];
   dietaryRestrictions?: string[];
   lat?: number;
@@ -34,17 +36,24 @@ export function buildMobileItineraryPayload(params: {
     MOBILE_TIME_OPTIONS.find((t) => t.label === params.selectedTimeLabel) ??
     MOBILE_TIME_OPTIONS[2];
 
-  const promptParts = [params.prompt.trim()];
-  const startAddr = params.startLocation?.trim();
-  if (startAddr) {
-    promptParts.push(`Khu vực xuất phát: ${startAddr}`);
-  }
+  const trimmedPrompt = typeof params.prompt === 'string' ? params.prompt.trim() : '';
+  const basePrompt = trimmedPrompt || DEFAULT_NEUTRAL_ITINERARY_PROMPT;
+
+  const extraParts: string[] = [];
   if (params.cuisines && params.cuisines.length > 0) {
-    promptParts.push(`Ẩm thực: ${params.cuisines.join(', ')}`);
+    extraParts.push(`Ẩm thực: ${params.cuisines.join(', ')}`);
   }
   if (params.dietaryRestrictions && params.dietaryRestrictions.length > 0) {
-    promptParts.push(`Chế độ ăn: ${params.dietaryRestrictions.join(', ')}`);
+    extraParts.push(`Chế độ ăn: ${params.dietaryRestrictions.join(', ')}`);
   }
+
+  const finalPrompt =
+    extraParts.length > 0 ? `${basePrompt} (${extraParts.join('; ')})` : basePrompt;
+
+  const normalizedBudget =
+    typeof params.budget === 'number' && Number.isFinite(params.budget) && params.budget > 0
+      ? Math.round(params.budget)
+      : 300000;
 
   const payload: {
     prompt: string;
@@ -56,8 +65,8 @@ export function buildMobileItineraryPayload(params: {
     lat?: number;
     lng?: number;
   } = {
-    prompt: promptParts.filter(Boolean).join(' • '),
-    budget: params.budget,
+    prompt: finalPrompt,
+    budget: normalizedBudget,
     start_time: slot.start_time,
     end_time: slot.end_time,
     desired_stops: params.selectedStops,

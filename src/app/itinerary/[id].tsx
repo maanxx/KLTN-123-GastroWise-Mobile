@@ -32,7 +32,6 @@ import {
   QrCode,
   Trash2,
   CheckCircle,
-  Ban,
   ChevronUp,
   ChevronDown,
   PlusCircle,
@@ -277,13 +276,13 @@ export default function ItineraryDetailScreen() {
     );
   };
 
-  const handleUpdateStatus = async (newStatus: 'completed' | 'cancelled' | 'confirmed') => {
+  const handleUpdateStatus = async (newStatus: 'completed' | 'confirmed') => {
     try {
       setIsActionLoading(true);
       await withPlanningReady(() => apiClient.patch(`/itineraries/${id}`, { status: newStatus }));
       setItinerary((prev: any) => ({ ...prev, status: newStatus }));
       setIsActionLoading(false);
-      const statusText = newStatus === 'completed' ? 'Hoàn thành' : newStatus === 'cancelled' ? 'Hủy' : 'Xác nhận';
+      const statusText = newStatus === 'completed' ? 'Hoàn thành' : 'Xác nhận';
       Alert.alert('Thành Công! 🎉', `Đã cập nhật trạng thái lộ trình: ${statusText}!`);
     } catch (e: any) {
       setIsActionLoading(false);
@@ -768,7 +767,7 @@ export default function ItineraryDetailScreen() {
           }}
         >
           <Text style={{ fontSize: 15, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 12 }}>
-            Trạng Thái Lộ Trình
+            Quản Lý Lộ Trình
           </Text>
 
           {itinerary?.status !== 'completed' && (
@@ -787,26 +786,6 @@ export default function ItineraryDetailScreen() {
               <CheckCircle size={16} color="#ffffff" style={{ marginRight: 6 }} />
               <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 13 }}>
                 Đánh Dấu Đã Hoàn Thành Chuyến Đi
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          {itinerary?.status !== 'cancelled' && (
-            <TouchableOpacity
-              onPress={() => handleUpdateStatus('cancelled')}
-              style={{
-                backgroundColor: COLORS.slate[100],
-                paddingVertical: 12,
-                borderRadius: 12,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: 10,
-              }}
-            >
-              <Ban size={16} color={COLORS.rose[600]} style={{ marginRight: 6 }} />
-              <Text style={{ color: COLORS.rose[600], fontWeight: 'bold', fontSize: 13 }}>
-                Hủy Chuyến Đi Này
               </Text>
             </TouchableOpacity>
           )}

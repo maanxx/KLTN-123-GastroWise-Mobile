@@ -1,25 +1,33 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Sparkles, MapPin, DollarSign, Clock, Compass, CheckCircle2, Navigation, Layers } from 'lucide-react-native';
+import * as Location from 'expo-location';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  MapPin,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react-native';
+import { COLORS } from '../constants';
 import { apiClient } from '../lib/api/client';
 import { ensurePlanningReady } from '../lib/api/warmup';
-import { requestCurrentUserLocation } from '../lib/location/userLocation';
-import { COLORS } from '../constants';
 import {
   buildMobileItineraryPayload,
   MOBILE_TIME_OPTIONS as TIME_OPTIONS,
 } from '../lib/itinerary/payload';
+import { requestCurrentUserLocation } from '../lib/location/userLocation';
 
 const BUDGET_OPTIONS = [
   { label: '150.000đ', value: 150000 },
@@ -41,32 +49,40 @@ const MODE_OPTIONS = [
   { mode: 'walking', label: '🚶 Đi bộ', desc: 'Dạo phố ẩm thực' },
 ];
 
-const CUISINE_PREFS = ['Món Việt', 'Lẩu & Nướng', 'Hải sản', 'Đồ chay', 'Cafe & Trà sữa', 'Món Á/Âu'];
+const CUISINE_PREFS = [
+  'Món Việt',
+  'Lẩu & Nướng',
+  'Hải sản',
+  'Đồ chay',
+  'Cafe & Trà sữa',
+  'Món Á/Âu',
+];
 const DIETARY_PREFS = ['Không cay', 'Ít đường', 'Thuần chay', 'Không hải sản'];
 
 export default function AiPlannerScreen() {
   const router = useRouter();
-  const { initialPrompt, district, budget: budgetParam } = useLocalSearchParams<{
+  const { initialPrompt, budget: budgetParam } = useLocalSearchParams<{
     initialPrompt?: string;
-    district?: string;
     budget?: string;
   }>();
 
   const parsedBudget = Number(budgetParam);
-  const [prompt, setPrompt] = useState(
-    initialPrompt || (district ? `Food tour ẩm thực tại ${district}` : 'Lẩu nướng & trà sữa ở Gò Vấp'),
-  );
-  const [budget, setBudget] = useState(
-    Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : 300000,
-  );
+  const initialBudget =
+    Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget) : 300000;
+
+  const [prompt, setPrompt] = useState(initialPrompt || '');
+  const [budget, setBudget] = useState(initialBudget);
   const [selectedCuisines, setSelectedCuisines] = useState<string[]>([]);
   const [selectedDietary, setSelectedDietary] = useState<string[]>([]);
   const [selectedStops, setSelectedStops] = useState(3);
   const [routingMode, setRoutingMode] = useState('motorbike');
   const [selectedTime, setSelectedTime] = useState(TIME_OPTIONS[2].label);
-  const [startLocation, setStartLocation] = useState(district || '');
+
   const [deviceCoords, setDeviceCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [areaLabel, setAreaLabel] = useState<string | null>(null);
+  const [isFetchingLocation, setIsFetchingLocation] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
+
   const [isLoading, setIsLoading] = useState(false);
   const [isWakingPlanning, setIsWakingPlanning] = useState(false);
 
@@ -74,10 +90,49 @@ export default function AiPlannerScreen() {
     setList(list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
   };
 
+  const handleFetchGpsLocation = async (): Promise<{ lat: number; lon: number } | null> => {
+    if (isFetchingLocation) return deviceCoords;
+    setIsFetchingLocation(true);
+    setLocationNotice(null);
+
+    try {
+      const loc = await requestCurrentUserLocation();
+      if (loc.status !== 'granted') {
+        setDeviceCoords(null);
+        setAreaLabel(null);
+        setLocationNotice(loc.message);
+        return null;
+      }
+
+      setDeviceCoords(loc.coords);
+
+      try {
+        const places = await Location.reverseGeocodeAsync({
+          latitude: loc.coords.lat,
+          longitude: loc.coords.lon,
+        });
+        const first = places?.[0];
+        if (first) {
+          const parts = [first.district || first.subregion, first.city || first.region].filter(
+            (p): p is string => typeof p === 'string' && p.trim().length > 0,
+          );
+          setAreaLabel(parts.length > 0 ? parts.join(', ') : null);
+        }
+      } catch {
+        setAreaLabel(null);
+      }
+
+      return loc.coords;
+    } finally {
+      setIsFetchingLocation(false);
+    }
+  };
+
   const handleGenerateItinerary = async () => {
     if (isLoading) return;
-    if (!prompt.trim()) {
-      Alert.alert('Thông báo', 'Vui lòng nhập mong muốn hoặc món ăn bạn tìm kiếm!');
+
+    if (!Number.isFinite(budget) || budget <= 0) {
+      Alert.alert('Ngân sách không hợp lệ', 'Vui lòng chọn mức ngân sách dự kiến.');
       return;
     }
 
@@ -87,22 +142,18 @@ export default function AiPlannerScreen() {
 
       let coords = deviceCoords;
       if (!coords) {
-        const loc = await requestCurrentUserLocation();
-        if (loc.status !== 'granted') {
+        coords = await handleFetchGpsLocation();
+        if (!coords) {
           setIsLoading(false);
-          const msg = `${loc.message} Dịch vụ lập lộ trình yêu cầu tọa độ GPS thực của thiết bị (không hỗ trợ tự động định vị từ tên đường/quận).`;
-          setLocationNotice(msg);
-          Alert.alert('Cần quyền vị trí để tối ưu lộ trình', msg);
+          Alert.alert(
+            'Chưa có vị trí xuất phát',
+            'Vui lòng nhấn "Lấy vị trí hiện tại" và cấp quyền GPS để hệ thống tối ưu đường đi.',
+          );
           return;
         }
-        coords = loc.coords;
-        setDeviceCoords(coords);
       }
 
-      // Make sure Planning AND Core (Planning checks the session through Core) are
-      // awake BEFORE sending the (non-idempotent) generate request: a cold start
-      // would otherwise time it out or be answered 401, and POSTs are never
-      // retried automatically to avoid creating duplicate itineraries.
+      // Wake Planning & Core before non-idempotent POST
       setIsWakingPlanning(true);
       const planningReady = await ensurePlanningReady();
       setIsWakingPlanning(false);
@@ -121,7 +172,6 @@ export default function AiPlannerScreen() {
         selectedStops,
         routingMode,
         selectedTimeLabel: selectedTime,
-        startLocation,
         cuisines: selectedCuisines,
         dietaryRestrictions: selectedDietary,
         lat: coords.lat,
@@ -145,7 +195,6 @@ export default function AiPlannerScreen() {
     } catch (err: any) {
       setIsLoading(false);
       setIsWakingPlanning(false);
-      console.log('Lỗi sinh lộ trình AI:', err);
       Alert.alert(
         'Tạo lộ trình thất bại',
         err?.message || 'Không thể khởi tạo lộ trình lúc này. Vui lòng kiểm tra đăng nhập hoặc thử lại.',
@@ -198,15 +247,277 @@ export default function AiPlannerScreen() {
                 AI Smart Route & Journey Optimizer
               </Text>
               <Text style={{ color: COLORS.slate[400], fontSize: 12, marginTop: 2 }}>
-                Google OR-Tools TSPTW + Tiến trình ẩm thực thực tế tại Sài Gòn
+                Tối ưu điểm dừng ẩm thực theo vị trí GPS, ngân sách & khung giờ của bạn
               </Text>
             </View>
           </View>
 
-          {/* Section 1: User Prompt / Wish */}
+          {/* Section 1: Starting GPS Location */}
           <View style={{ marginBottom: 20 }}>
             <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
-              ✨ 1. Bạn muốn ăn gì & ở khu vực nào?
+              📍 1. Điểm xuất phát của bạn
+            </Text>
+            <View
+              style={{
+                backgroundColor: '#ffffff',
+                borderRadius: 16,
+                padding: 14,
+                borderWidth: 1,
+                borderColor: deviceCoords ? COLORS.emerald[200] : COLORS.slate[200],
+              }}
+            >
+              {deviceCoords ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 10 }}>
+                    <CheckCircle2 size={20} color={COLORS.emerald[600]} style={{ marginRight: 8 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.emerald[700] }}>
+                        Đã xác định vị trí hiện tại
+                      </Text>
+                      {areaLabel ? (
+                        <Text style={{ fontSize: 12, color: COLORS.slate[600], marginTop: 2 }}>
+                          Khu vực: {areaLabel}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => void handleFetchGpsLocation()}
+                    disabled={isFetchingLocation}
+                    style={{
+                      backgroundColor: COLORS.slate[100],
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                    }}
+                  >
+                    {isFetchingLocation ? (
+                      <ActivityIndicator size="small" color={COLORS.slate[700]} />
+                    ) : (
+                      <>
+                        <RefreshCw size={13} color={COLORS.slate[700]} style={{ marginRight: 5 }} />
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.slate[700] }}>
+                          Cập nhật vị trí
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View>
+                  <Text style={{ fontSize: 12, color: COLORS.slate[600], marginBottom: 10, lineHeight: 18 }}>
+                    Hệ thống sử dụng vị trí GPS thực tế của bạn để tìm quán phù hợp và tối ưu lộ trình di chuyển.
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => void handleFetchGpsLocation()}
+                    disabled={isFetchingLocation}
+                    style={{
+                      backgroundColor: COLORS.primary[600],
+                      paddingVertical: 12,
+                      borderRadius: 12,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {isFetchingLocation ? (
+                      <>
+                        <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+                        <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 13 }}>
+                          Đang xác định vị trí GPS...
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <MapPin size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                        <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 13 }}>
+                          Lấy vị trí hiện tại
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {locationNotice && (
+                <View
+                  style={{
+                    marginTop: 10,
+                    backgroundColor: '#fffbeb',
+                    borderRadius: 10,
+                    padding: 10,
+                    borderWidth: 1,
+                    borderColor: '#fde68a',
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                  }}
+                >
+                  <AlertCircle size={15} color="#d97706" style={{ marginRight: 6, marginTop: 2 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 12, color: '#92400e', lineHeight: 17 }}>
+                      {locationNotice}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => void handleFetchGpsLocation()}
+                      style={{ marginTop: 6 }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#b45309' }}>
+                        Thử lấy vị trí lại →
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* Section 2: Budget Selector */}
+          <View style={{ marginBottom: 20 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900] }}>
+                💵 2. Ngân sách dự kiến
+              </Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.primary[700] }}>
+                {budget.toLocaleString('vi-VN')}đ
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {BUDGET_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() => setBudget(opt.value)}
+                  style={{
+                    width: '48%',
+                    paddingVertical: 13,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    backgroundColor: budget === opt.value ? COLORS.primary[50] : '#ffffff',
+                    borderWidth: 1.5,
+                    borderColor: budget === opt.value ? COLORS.primary[600] : COLORS.slate[200],
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 'bold',
+                      color: budget === opt.value ? COLORS.primary[700] : COLORS.slate[700],
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Section 3: Stop Count */}
+          <View style={{ marginBottom: 20 }}>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
+              🍽️ 3. Số lượng chặng dừng ẩm thực
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {STOP_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.count}
+                  onPress={() => setSelectedStops(opt.count)}
+                  style={{
+                    width: '48%',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderRadius: 12,
+                    backgroundColor: selectedStops === opt.count ? COLORS.primary[50] : '#ffffff',
+                    borderWidth: 1.5,
+                    borderColor: selectedStops === opt.count ? COLORS.primary[600] : COLORS.slate[200],
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 'bold',
+                      color: selectedStops === opt.count ? COLORS.primary[700] : COLORS.slate[800],
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: COLORS.slate[500], marginTop: 2 }}>
+                    {opt.desc}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Section 4: Transport Mode */}
+          <View style={{ marginBottom: 20 }}>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
+              🛵 4. Phương tiện di chuyển
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {MODE_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.mode}
+                  onPress={() => setRoutingMode(opt.mode)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 12,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    backgroundColor: routingMode === opt.mode ? COLORS.slate[900] : '#ffffff',
+                    borderWidth: 1,
+                    borderColor: routingMode === opt.mode ? COLORS.slate[900] : COLORS.slate[200],
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 'bold',
+                      color: routingMode === opt.mode ? '#ffffff' : COLORS.slate[800],
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Section 5: Time of Day */}
+          <View style={{ marginBottom: 20 }}>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
+              ⏰ 5. Khoảng thời gian di chuyển
+            </Text>
+            {TIME_OPTIONS.map((timeOpt) => (
+              <TouchableOpacity
+                key={timeOpt.label}
+                onPress={() => setSelectedTime(timeOpt.label)}
+                style={{
+                  backgroundColor: selectedTime === timeOpt.label ? COLORS.slate[900] : '#ffffff',
+                  padding: 14,
+                  borderRadius: 12,
+                  marginBottom: 8,
+                  borderWidth: 1,
+                  borderColor: selectedTime === timeOpt.label ? COLORS.slate[900] : COLORS.slate[200],
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 'bold',
+                    color: selectedTime === timeOpt.label ? '#ffffff' : COLORS.slate[800],
+                  }}
+                >
+                  {timeOpt.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Section 6: Optional Preferences & Extra Request */}
+          <View style={{ marginBottom: 20 }}>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
+              ✨ 6. Yêu cầu thêm (không bắt buộc)
             </Text>
             <TextInput
               style={{
@@ -217,17 +528,16 @@ export default function AiPlannerScreen() {
                 borderColor: COLORS.slate[200],
                 fontSize: 14,
                 color: COLORS.slate[900],
-                minHeight: 70,
+                minHeight: 72,
                 textAlignVertical: 'top',
               }}
-              placeholder="VD: Tìm quán lẩu nướng & cafe trà sữa quanh Gò Vấp..."
+              placeholder="Ví dụ: Ưu tiên quán địa phương, không quá đông hoặc có món tráng miệng..."
               placeholderTextColor={COLORS.slate[400]}
               value={prompt}
               onChangeText={setPrompt}
               multiline
             />
 
-            {/* Optional Cuisine & Dietary Preferences (Web PreferenceWizard parity) */}
             <View style={{ marginTop: 12 }}>
               <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.slate[600], marginBottom: 6 }}>
                 Ẩm thực ưu tiên (tùy chọn):
@@ -286,174 +596,6 @@ export default function AiPlannerScreen() {
               </View>
             </View>
           </View>
-
-          {/* Section 2: Stop Count Selector (TASK-BIZ-02-01) */}
-          <View style={{ marginBottom: 20 }}>
-            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
-              📍 2. Số lượng chặng dừng ẩm thực (Desired Stops)
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {STOP_OPTIONS.map((opt) => (
-                <TouchableOpacity
-                  key={opt.count}
-                  onPress={() => setSelectedStops(opt.count)}
-                  style={{
-                    width: '48%',
-                    paddingVertical: 10,
-                    paddingHorizontal: 12,
-                    borderRadius: 12,
-                    backgroundColor: selectedStops === opt.count ? COLORS.primary[50] : '#ffffff',
-                    borderWidth: 1.5,
-                    borderColor: selectedStops === opt.count ? COLORS.primary[600] : COLORS.slate[200],
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: 'bold',
-                      color: selectedStops === opt.count ? COLORS.primary[700] : COLORS.slate[800],
-                    }}
-                  >
-                    {opt.label}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: COLORS.slate[500], marginTop: 2 }}>
-                    {opt.desc}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          {/* Section 3: Transport Mode Selector (TASK-BIZ-02-02) */}
-          <View style={{ marginBottom: 20 }}>
-            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
-              🛵 3. Phương tiện di chuyển (Routing Mode)
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {MODE_OPTIONS.map((opt) => (
-                <TouchableOpacity
-                  key={opt.mode}
-                  onPress={() => setRoutingMode(opt.mode)}
-                  style={{
-                    flex: 1,
-                    paddingVertical: 12,
-                    borderRadius: 12,
-                    alignItems: 'center',
-                    backgroundColor: routingMode === opt.mode ? COLORS.slate[900] : '#ffffff',
-                    borderWidth: 1,
-                    borderColor: routingMode === opt.mode ? COLORS.slate[900] : COLORS.slate[200],
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 'bold',
-                      color: routingMode === opt.mode ? '#ffffff' : COLORS.slate[800],
-                    }}
-                  >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          {/* Section 4: Budget Selector (TASK-BIZ-02-04) */}
-          <View style={{ marginBottom: 20 }}>
-            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
-              💵 4. Ngân sách dự kiến cho chuyến đi
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {BUDGET_OPTIONS.map((opt) => (
-                <TouchableOpacity
-                  key={opt.value}
-                  onPress={() => setBudget(opt.value)}
-                  style={{
-                    width: '48%',
-                    paddingVertical: 12,
-                    borderRadius: 12,
-                    alignItems: 'center',
-                    backgroundColor: budget === opt.value ? COLORS.primary[50] : '#ffffff',
-                    borderWidth: 1.5,
-                    borderColor: budget === opt.value ? COLORS.primary[600] : COLORS.slate[200],
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: 'bold',
-                      color: budget === opt.value ? COLORS.primary[700] : COLORS.slate[700],
-                    }}
-                  >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          {/* Section 5: Time of Day (TASK-BIZ-02-03) */}
-          <View style={{ marginBottom: 20 }}>
-            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
-              ⏰ 5. Khoảng thời gian di chuyển
-            </Text>
-            {TIME_OPTIONS.map((timeOpt) => (
-              <TouchableOpacity
-                key={timeOpt.label}
-                onPress={() => setSelectedTime(timeOpt.label)}
-                style={{
-                  backgroundColor: selectedTime === timeOpt.label ? COLORS.slate[900] : '#ffffff',
-                  padding: 14,
-                  borderRadius: 12,
-                  marginBottom: 8,
-                  borderWidth: 1,
-                  borderColor: selectedTime === timeOpt.label ? COLORS.slate[900] : COLORS.slate[200],
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 'bold',
-                    color: selectedTime === timeOpt.label ? '#ffffff' : COLORS.slate[800],
-                  }}
-                >
-                  {timeOpt.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Section 6: Start Location */}
-          <View style={{ marginBottom: 20 }}>
-            <Text style={{ fontSize: 14, fontWeight: 'bold', color: COLORS.slate[900], marginBottom: 8 }}>
-              📍 6. Vị trí xuất phát của bạn
-            </Text>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                backgroundColor: '#ffffff',
-                borderRadius: 12,
-                paddingHorizontal: 12,
-                height: 48,
-                borderWidth: 1,
-                borderColor: COLORS.slate[200],
-              }}
-            >
-              <MapPin size={18} color={COLORS.primary[600]} style={{ marginRight: 8 }} />
-              <TextInput
-                style={{ flex: 1, fontSize: 14, color: COLORS.slate[900] }}
-                value={startLocation}
-                onChangeText={setStartLocation}
-                placeholder="VD: Quận 1, Gò Vấp (làm ngữ cảnh khu vực)..."
-              />
-            </View>
-            {locationNotice && (
-              <Text style={{ marginTop: 8, fontSize: 12, color: '#b45309', lineHeight: 17 }}>
-                {locationNotice}
-              </Text>
-            )}
-          </View>
         </ScrollView>
 
         {/* Fixed Bottom Submit Button */}
@@ -470,7 +612,7 @@ export default function AiPlannerScreen() {
           }}
         >
           <TouchableOpacity
-            onPress={handleGenerateItinerary}
+            onPress={() => void handleGenerateItinerary()}
             disabled={isLoading}
             style={{
               backgroundColor: COLORS.primary[600],
@@ -479,16 +621,19 @@ export default function AiPlannerScreen() {
               alignItems: 'center',
               justifyContent: 'center',
               flexDirection: 'row',
+              shadowColor: COLORS.primary[600],
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.25,
+              shadowRadius: 8,
+              elevation: 4,
             }}
           >
             {isLoading ? (
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <ActivityIndicator color="#ffffff" />
-                {isWakingPlanning ? (
-                  <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '600', marginLeft: 10 }}>
-                    Đang kết nối máy chủ lộ trình...
-                  </Text>
-                ) : null}
+                <ActivityIndicator color="#ffffff" style={{ marginRight: 8 }} />
+                <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: 'bold' }}>
+                  {isWakingPlanning ? 'Đang đánh thức máy chủ lộ trình...' : 'Đang tối ưu hóa...'}
+                </Text>
               </View>
             ) : (
               <>
