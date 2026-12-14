@@ -382,10 +382,25 @@ test('No hardcoded demo dishes, fake notifications, or hardcoded coords in updat
   assert.equal(homeSrc.includes('10.7769'), false);
   assert.equal(homeSrc.includes('106.7009'), false);
   assert.equal(homeSrc.includes('32°C'), false);
+  assert.equal(homeSrc.includes('requestCurrentUserLocation'), false);
+  assert.ok(homeSrc.includes('getOptionalUserLocationIfPermitted'));
+
+  const locSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/location/userLocation.ts'), 'utf8');
+  assert.ok(locSrc.includes('export async function getOptionalUserLocationIfPermitted'));
+  assert.ok(locSrc.includes('export async function requestCurrentUserLocation'));
+
+  const reviewSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/restaurant/review/[id].tsx'), 'utf8');
+  assert.equal(reviewSrc.includes('Đính kèm hình ảnh món ăn'), false);
+  assert.ok(reviewSrc.includes('1/5★'));
+  assert.ok(reviewSrc.includes('2/5★'));
+  assert.ok(reviewSrc.includes('3/5★'));
+  assert.ok(reviewSrc.includes('4/5★'));
+  assert.ok(reviewSrc.includes('5/5★'));
 
   const itinerariesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/(tabs)/itineraries.tsx'), 'utf8');
   assert.equal(itinerariesSrc.includes('Giảm ~1.5kg CO2'), false);
 
   const itineraryDetailSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/itinerary/[id].tsx'), 'utf8');
   assert.equal(itineraryDetailSrc.includes('co2SavedKg || 1.5'), false);
+  assert.equal(itineraryDetailSrc.includes('total_distance_km ?? 0'), false);
 });

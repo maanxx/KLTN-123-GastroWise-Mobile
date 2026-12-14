@@ -62,3 +62,42 @@ export async function requestCurrentUserLocation(): Promise<UserLocationResult> 
     };
   }
 }
+
+/**
+ * Chỉ đọc vị trí nếu người dùng ĐÃ cấp quyền trước đó.
+ * Không bao giờ hiển thị hộp thoại xin quyền (phù hợp cho Home mount / pull-to-refresh).
+ */
+export async function getOptionalUserLocationIfPermitted(): Promise<UserLocationResult> {
+  try {
+    const existing = await Location.getForegroundPermissionsAsync();
+    if (existing.status !== 'granted') {
+      return {
+        status: 'denied',
+        message: 'Chưa có quyền vị trí.',
+      };
+    }
+
+    const position = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+
+    const lat = position?.coords?.latitude;
+    const lon = position?.coords?.longitude;
+    if (!isValidCoordinatePair(lat, lon)) {
+      return {
+        status: 'unavailable',
+        message: 'Không thể xác định tọa độ hợp lệ.',
+      };
+    }
+
+    return {
+      status: 'granted',
+      coords: { lat, lon },
+    };
+  } catch {
+    return {
+      status: 'unavailable',
+      message: 'Không thể lấy vị trí hiện tại.',
+    };
+  }
+}

@@ -14,7 +14,7 @@ import { Search, MapPin, Flame, Sparkles, SlidersHorizontal, Bell } from 'lucide
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../lib/api/client';
-import { requestCurrentUserLocation } from '../../lib/location/userLocation';
+import { getOptionalUserLocationIfPermitted } from '../../lib/location/userLocation';
 import { tracker } from '../../lib/analytics/tracker';
 import { COLORS } from '../../constants';
 import { RestaurantImage } from '../../components/RestaurantImage';
@@ -58,10 +58,11 @@ export default function HomeScreen() {
   }, []);
 
   const loadAllData = async () => {
-    const loc = await requestCurrentUserLocation();
+    const restaurantsPromise = fetchRestaurants();
+    const loc = await getOptionalUserLocationIfPermitted();
     const coords = loc.status === 'granted' ? loc.coords : null;
     await Promise.all([
-      fetchRestaurants(),
+      restaurantsPromise,
       fetchWeather(coords),
       fetchPersonalized(coords),
     ]);

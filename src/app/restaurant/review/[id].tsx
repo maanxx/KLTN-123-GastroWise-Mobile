@@ -11,7 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Star, Camera, Sparkles, Send, ThumbsUp } from 'lucide-react-native';
+import { ArrowLeft, Star, Sparkles, Send, ThumbsUp } from 'lucide-react-native';
 import { apiClient } from '../../../lib/api/client';
 import { COLORS } from '../../../constants';
 import { useAuthStore } from '../../../store/authStore';
@@ -134,7 +134,15 @@ export default function WriteReviewScreen() {
               ))}
             </View>
             <Text style={{ fontSize: 13, color: COLORS.slate[600], marginTop: 8, fontWeight: 'bold' }}>
-              {rating === 5 ? 'Tuyệt vời (5/5★)' : rating === 4 ? 'Rất tốt (4/5★)' : rating === 3 ? 'Bình thường (3/5★)' : 'Chưa hài lòng (2/5★)'}
+              {rating === 5
+                ? 'Tuyệt vời (5/5★)'
+                : rating === 4
+                  ? 'Rất tốt (4/5★)'
+                  : rating === 3
+                    ? 'Bình thường (3/5★)'
+                    : rating === 2
+                      ? 'Không hài lòng (2/5★)'
+                      : 'Rất không hài lòng (1/5★)'}
             </Text>
           </View>
 
@@ -162,26 +170,6 @@ export default function WriteReviewScreen() {
               multiline
             />
           </View>
-
-          {/* Attach Photos Simulator */}
-          <TouchableOpacity
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: 14,
-              padding: 14,
-              borderWidth: 1,
-              borderColor: COLORS.slate[200],
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 20,
-            }}
-          >
-            <Camera size={18} color={COLORS.slate[700]} style={{ marginRight: 8 }} />
-            <Text style={{ fontSize: 13, fontWeight: 'bold', color: COLORS.slate[800] }}>
-              Đính kèm hình ảnh món ăn (Tùy chọn)
-            </Text>
-          </TouchableOpacity>
 
           {/* AI Sentiment Analysis Preview */}
           {aiSentimentResult && (

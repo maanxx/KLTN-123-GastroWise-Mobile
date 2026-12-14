@@ -480,8 +480,13 @@ export default function ItineraryDetailScreen() {
 
             <View style={{ backgroundColor: COLORS.slate[100], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.slate[800] }}>
-                {itinerary?.routing_mode === 'walking' ? '🚶 Đi bộ' : itinerary?.routing_mode === 'car' ? '🚗 Ô tô' : '🛵 Xe máy'} • {itinerary?.total_distance_km ?? 0} km
-                {typeof itinerary?.total_duration_mins === 'number' ? ` (~${itinerary.total_duration_mins}p)` : ''}
+                {itinerary?.routing_mode === 'walking' ? '🚶 Đi bộ' : itinerary?.routing_mode === 'car' ? '🚗 Ô tô' : '🛵 Xe máy'}
+                {typeof itinerary?.total_distance_km === 'number' && Number.isFinite(itinerary.total_distance_km)
+                  ? ` • ${itinerary.total_distance_km} km`
+                  : ''}
+                {typeof itinerary?.total_duration_mins === 'number' && Number.isFinite(itinerary.total_duration_mins)
+                  ? ` (~${itinerary.total_duration_mins}p)`
+                  : ''}
               </Text>
             </View>
 

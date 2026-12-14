@@ -17,16 +17,19 @@
 - **H. Tài khoản & Hồ sơ:** `src/app/(auth)/login.tsx`, `register.tsx`, `forgot-password.tsx`, `src/app/(tabs)/profile.tsx`, `src/app/profile/edit.tsx`
 - **Ngoài phạm vi (giữ trạng thái trung thực):** `notifications.tsx` (empty state, chưa có API `/notifications`), `restaurant/booking/[id].tsx` (đặt bàn trực tuyến chưa hỗ trợ, cho phép gọi `tel:` nếu có số hợp lệ), `2FA`.
 
-## 2. Những nghiệp vụ đã sửa trong vòng hoàn thiện cuối
-1. **Home (`src/app/(tabs)/index.tsx`):**
-   - Loại bỏ tọa độ GPS cố định `10.7769, 106.7009` khi gọi `/restaurants/recommended`. Nay dùng `requestCurrentUserLocation()`: chỉ gửi `lat`/`lon` khi có quyền GPS hợp lệ; nếu từ chối quyền vẫn gọi `/restaurants/recommended?limit=8` để Backend gợi ý theo `userId` và Taste DNA.
-   - Loại bỏ banner thời tiết mặc định `"Gợi Ý Theo Thời Tiết Nắng Nóng (32°C)"` và thành phố mặc định `"Hồ Chí Minh"`. Chỉ hiển thị banner thời tiết khi API trả dữ liệu hợp lệ; lỗi API thời tiết không làm hỏng Home.
+## 2. Những nghiệp vụ đã sửa trong vòng hoàn thiện cuối & Final Cleanup
+1. **Home (`src/app/(tabs)/index.tsx`, `src/lib/location/userLocation.ts`):**
+   - Loại bỏ tọa độ GPS cố định `10.7769, 106.7009` khi gọi `/restaurants/recommended`.
+   - Tách `getOptionalUserLocationIfPermitted()`: Home chỉ đọc tọa độ nếu người dùng **đã** cấp quyền trước đó, không tự bật hộp thoại xin quyền khi mở app hoặc pull-to-refresh; danh sách nhà hàng nổi bật tải ngay song song không chờ GPS. Nếu chưa có quyền vẫn gọi `/restaurants/recommended?limit=8` để Backend gợi ý theo `userId` và Taste DNA.
+   - Loại bỏ banner thời tiết mặc định `"Gợi Ý Theo Thời Tiết Nắng Nóng (32°C)"` và thành phố mặc định `"Hồ Chí Minh"`; chỉ hiển thị banner thời tiết khi API trả dữ liệu hợp lệ; lỗi API thời tiết không làm hỏng Home.
    - Bổ sung error/retry và empty state cho danh sách nhà hàng nổi bật.
 2. **Restaurant Detail & Reviews (`src/app/restaurant/[id].tsx`, `src/app/restaurant/review/[id].tsx`):**
    - Đổi `useEffect` sang `useFocusEffect` ở `restaurant/[id].tsx` để tự động làm mới danh sách đánh giá khi quay lại từ màn hình viết đánh giá.
-   - Loại bỏ hashtag mẫu `['#quanngon', '#phucvutot', '#gastrowise_ai']` và sentiment fallback tự suy luận ở `review/[id].tsx` khi Backend không trả về.
+   - Loại bỏ hashtag mẫu `['#quanngon', '#phucvutot', '#gastrowise_ai']` và sentiment fallback tự suy luận ở `review/[id].tsx`.
+   - Gỡ nút `"Đính kèm hình ảnh món ăn (Tùy chọn)"` chưa có API upload thực tế (cùng import `Camera` không dùng).
+   - Sửa nhãn đánh giá đủ 5 mức: `1/5★` (`Rất không hài lòng`), `2/5★` (`Không hài lòng`), `3/5★` (`Bình thường`), `4/5★` (`Rất tốt`), `5/5★` (`Tuyệt vời`).
 3. **Lộ trình AI (`src/app/(tabs)/itineraries.tsx`, `src/app/itinerary/[id].tsx`):**
-   - Loại bỏ chỉ số hardcode `Giảm ~1.5kg CO2`, `co2SavedKg || 1.5` và `total_duration_mins || 120`. Chỉ hiển thị khi Backend trả số liệu thực.
+   - Loại bỏ chỉ số hardcode `Giảm ~1.5kg CO2`, `co2SavedKg || 1.5`, `total_duration_mins || 120` và `total_distance_km ?? 0` (`0 km` giả). Chỉ hiển thị khi Backend trả số liệu thực.
 
 ## 3. Những nghiệp vụ đã hoàn thiện xuyên suốt PR #10
 - Khám phá nhà hàng có phân trang (`limit=16`), deduplicate, bộ lọc đồng bộ Web, và `expo-location` cho tìm kiếm gần bạn.
