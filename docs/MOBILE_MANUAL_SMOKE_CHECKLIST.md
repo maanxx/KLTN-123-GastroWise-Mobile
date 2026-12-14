@@ -1,8 +1,8 @@
 # GastroWise Mobile — Manual Simulator & Physical Device Smoke Walkthrough Checklist
 
 **Repository:** `maanxx/KLTN-123-GastroWise-Mobile`
-**Milestone:** M12.5 (`feat/m12-5-targeted-security-hardening`)
-**Manual Execution Status:** **NOT EXECUTED / BLOCKED** (Interactive iOS Simulator, Android Emulator, and physical device UI sessions have not been run in this environment.)
+**Branch / PR:** `feat/mobile-p0-explore-nutrition` (PR #10)
+**Manual Execution Status:** **BLOCKED / NOT EXECUTED** (Interactive iOS Simulator, Android Emulator, and physical device UI sessions have not been run in this environment.)
 
 ---
 
@@ -12,11 +12,11 @@ Do **not** treat automated checks as proof of interactive mobile UI behavior. Bo
 
 | Verification Layer | Scope Covered | Execution Evidence Status |
 |---|---|---|
-| **Static TypeScript Check (`npm run type-check`)** | `tsc --noEmit` across Expo Router screens, stores, and API helpers | **Automated — Executed on branch** |
-| **Contract Unit Tests (`npm test`)** | Gateway URL resolution (`127.0.0.1:8080` / `10.0.2.2:8080`), SecureStore/Web storage, register/logout payloads, 401 expiry cleanup, `GenerateItineraryDto` (`HH:MM` + `desired_stops`) | **Automated — Executed on branch (3 suites / 7 tests)** |
-| **Metro Bundle Export (`npx expo export --platform ios` & `--platform android`)** | Native iOS & Android JavaScript/Hermes bundle compilation cleanly without missing module errors | **Automated — Executed on branch** |
-| **Gateway API E2E (`scripts/e2e.sh` / CI)** | Headless HTTP contract & auth/restaurant/itinerary/review roundtrips against `maanxx/KLTN-123-GastroWise-BE` via Nginx `:8080/api/v1` | **Automated API E2E — Verified in Backend/CI environment** |
-| **Interactive Mobile UI Walkthrough (This Checklist)** | Visual layout, keyboard handling, touch navigation, alerts, persistent session reload, external map intents, live AI chat, and itinerary route rendering on real Simulator / Emulator / Device | **Manual — NOT YET EXECUTED (Pending tester sign-off)** |
+| **Static TypeScript Check (`npm run type-check`)** | `tsc --noEmit` across Expo Router screens, stores, and API helpers | **Automated — Executed on PR #10 (0 errors)** |
+| **Contract Unit Tests (`npm test`)** | Gateway URL resolution, SecureStore/Web storage, register/logout payloads, 401 expiry cleanup, `GenerateItineraryDto` (no hardcoded coords), Explore pagination/filters, AI Image Search & Nutrition contracts, Taste DNA Quiz/PATCH, Favorites toggle, Avatar upload+PATCH persistence, and source scans | **Automated — Executed on PR #10 (97/97 tests pass)** |
+| **Metro Bundle Export (`npx expo export --platform ios` & `--platform android`)** | Native iOS & Android JavaScript/Hermes bundle compilation cleanly without missing module errors | **Automated — Executed on PR #10 (iOS & Android pass)** |
+| **Gateway API E2E (`scripts/e2e.sh` / CI)** | Headless HTTP contract & auth/restaurant/itinerary/review roundtrips against `maanxx/KLTN-123-GastroWise-BE` via Nginx `:8080/api/v1` | **Automated API E2E — Executed on PR #10 CI** |
+| **Interactive Mobile UI Walkthrough (This Checklist)** | Visual layout, keyboard handling, touch navigation, camera/gallery permissions, GPS permission prompts, persistent session reload, external map intents, live AI chat, nutrition lookup, and itinerary route rendering on real Simulator / Emulator / Device | **Manual — BLOCKED (No interactive simulator/device session in this environment)** |
 
 ---
 

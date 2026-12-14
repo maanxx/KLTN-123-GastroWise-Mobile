@@ -377,4 +377,15 @@ test('No hardcoded demo dishes, fake notifications, or hardcoded coords in updat
   const notifSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/notifications.tsx'), 'utf8');
   assert.equal(notifSrc.includes('INITIAL_NOTIFICATIONS'), false);
   assert.equal(notifSrc.includes('GASTRO20'), false);
+
+  const homeSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/(tabs)/index.tsx'), 'utf8');
+  assert.equal(homeSrc.includes('10.7769'), false);
+  assert.equal(homeSrc.includes('106.7009'), false);
+  assert.equal(homeSrc.includes('32°C'), false);
+
+  const itinerariesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/(tabs)/itineraries.tsx'), 'utf8');
+  assert.equal(itinerariesSrc.includes('Giảm ~1.5kg CO2'), false);
+
+  const itineraryDetailSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/itinerary/[id].tsx'), 'utf8');
+  assert.equal(itineraryDetailSrc.includes('co2SavedKg || 1.5'), false);
 });

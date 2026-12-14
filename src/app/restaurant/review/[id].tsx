@@ -45,16 +45,16 @@ export default function WriteReviewScreen() {
       const res: any = await apiClient.post('/reviews', payload);
       setIsLoading(false);
 
-      const sentimentLabel = res?.aiSentimentLabel 
+      const sentimentLabel = res?.aiSentimentLabel
         ? `${res.aiSentimentLabel} (${res.aiSentimentLabel === 'POSITIVE' ? 'Tích cực' : res.aiSentimentLabel === 'NEGATIVE' ? 'Cần cải thiện' : 'Trung tính'})`
-        : (rating >= 4 ? 'POSITIVE (Tích cực)' : rating === 3 ? 'NEUTRAL (Trung tính)' : 'NEGATIVE (Cần cải thiện)');
+        : 'Đã ghi nhận đánh giá';
 
       setAiSentimentResult({
         label: sentimentLabel,
-        hashtags: res?.hashtags || ['#quanngon', '#phucvutot', '#gastrowise_ai'],
+        hashtags: Array.isArray(res?.hashtags) ? res.hashtags : [],
       });
 
-      Alert.alert('Thành Công! 🎉', `Đánh giá đã được lưu! AI phân tích cảm xúc: ${sentimentLabel}`, [
+      Alert.alert('Thành Công! 🎉', `Đánh giá của bạn đã được lưu! (${sentimentLabel})`, [
         {
           text: 'Quay lại Nhà hàng',
           onPress: () => router.back(),

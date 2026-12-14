@@ -480,16 +480,21 @@ export default function ItineraryDetailScreen() {
 
             <View style={{ backgroundColor: COLORS.slate[100], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.slate[800] }}>
-                {itinerary?.routing_mode === 'walking' ? '🚶 Đi bộ' : itinerary?.routing_mode === 'car' ? '🚗 Ô tô' : '🛵 Xe máy'} • {itinerary?.total_distance_km || 0} km (~{itinerary?.total_duration_mins || 120}p)
+                {itinerary?.routing_mode === 'walking' ? '🚶 Đi bộ' : itinerary?.routing_mode === 'car' ? '🚗 Ô tô' : '🛵 Xe máy'} • {itinerary?.total_distance_km ?? 0} km
+                {typeof itinerary?.total_duration_mins === 'number' ? ` (~${itinerary.total_duration_mins}p)` : ''}
               </Text>
             </View>
 
-            <View style={{ backgroundColor: COLORS.emerald[50], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, flexDirection: 'row', alignItems: 'center' }}>
-              <Leaf size={12} color={COLORS.emerald[600]} style={{ marginRight: 4 }} />
-              <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.emerald[700] }}>
-                Tiết kiệm ~{itinerary?.co2SavedKg || 1.5}kg CO2
-              </Text>
-            </View>
+            {typeof (itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg) === 'number' &&
+            Number.isFinite(itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg) &&
+            (itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg) > 0 ? (
+              <View style={{ backgroundColor: COLORS.emerald[50], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, flexDirection: 'row', alignItems: 'center' }}>
+                <Leaf size={12} color={COLORS.emerald[600]} style={{ marginRight: 4 }} />
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: COLORS.emerald[700] }}>
+                  Tiết kiệm ~{itinerary?.co2SavedKg ?? itinerary?.co2_saved_kg}kg CO2
+                </Text>
+              </View>
+            ) : null}
 
             {itinerary?.optimizedBy && (
               <View style={{ backgroundColor: COLORS.primary[50], paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
