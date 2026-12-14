@@ -60,11 +60,43 @@ jobs:
           npx expo export --platform android --output-dir .temp/android-export
           rm -rf .temp/android-export
 
-      - name: Run Expo Doctor diagnostics
+      # Blocking: every Expo Doctor check except the SDK dependency version
+      # check, which runs separately in the next step.
+      - name: Run Expo Doctor diagnostics (blocking, SDK version check runs next)
         id: expo_doctor
+        env:
+          EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK: '1'
         run: |
           set -o pipefail
           npx expo-doctor | tee /tmp/expo-doctor.txt
+        shell: bash
+
+      # Q192: minor/patch drift inside the installed Expo SDK (for example new
+      # SDK 58 patch releases published after the lockfile was written) is
+      # reported as a warning and does not fail CI. Aligning versions changes
+      # native code and needs a planned build, so it is done in its own PR.
+      # Anything else still fails this step: a MAJOR mismatch, or a failure
+      # whose output has no recognised minor/patch mismatch table.
+      - name: Check Expo SDK dependency versions (minor/patch drift = warning)
+        id: expo_deps
+        run: |
+          status=0
+          npx expo-doctor > /tmp/expo-deps.txt 2>&1 || status=$?
+          cat /tmp/expo-deps.txt
+          if [ "$status" -eq 0 ]; then
+            echo "deps_state=aligned" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if grep -q 'Major version mismatches' /tmp/expo-deps.txt; then
+            echo "::error title=Expo SDK major version mismatch::Expo Doctor found a MAJOR version mismatch. This stays blocking."
+            exit 1
+          fi
+          if ! grep -qE '(Minor|Patch) version mismatches' /tmp/expo-deps.txt; then
+            echo "::error title=Expo Doctor failed::Expo Doctor failed without a recognised minor/patch mismatch table. This stays blocking."
+            exit 1
+          fi
+          echo "deps_state=drift" >> "$GITHUB_OUTPUT"
+          echo "::warning title=Expo SDK minor/patch drift (non-blocking, Q192)::Some packages are behind the versions the installed Expo SDK expects. See the job summary. Align them in a separate PR with a native build plan."
         shell: bash
 
       - name: Publish Expo Doctor summary
@@ -72,8 +104,12 @@ jobs:
         run: |
           {
             echo "### Mobile CI — Expo Doctor Diagnostics Summary"
-            echo "- Outcome: \`${{ steps.expo_doctor.outcome }}\` (verified SDK 58 dependency and environment alignment)"
+            echo "- Doctor checks (blocking, SDK version check excluded): \`${{ steps.expo_doctor.outcome }}\`"
+            echo "- SDK dependency versions: \`${{ steps.expo_deps.outputs.deps_state || steps.expo_deps.outcome }}\` (minor/patch drift is a warning, see Q192)"
             echo '```text'
             tail -n 30 /tmp/expo-doctor.txt 2>/dev/null || echo "No Expo Doctor output recorded."
+            echo '```'
+            echo '```text'
+            tail -n 30 /tmp/expo-deps.txt 2>/dev/null || echo "No SDK dependency check output recorded."
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
